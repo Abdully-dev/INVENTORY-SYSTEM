@@ -4,7 +4,18 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>inventory-studio</title>
+    <title>Inventory Studio</title>
+    <meta name="description" content="Inventory Studio — inventory, sales, purchases, customers, suppliers and accounting in one workspace." />
+    <meta name="theme-color" id="theme-color" content="#F7F1E6" />
+    <script>
+      try {
+        var t = JSON.parse(localStorage.getItem('is:theme'));
+        if (t === 'dark' || t === 'light') {
+          document.documentElement.dataset.theme = t;
+          if (t === 'dark') document.getElementById('theme-color').content = '#101315';
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
