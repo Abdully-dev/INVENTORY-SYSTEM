@@ -1,8 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { User, Mail, Lock, ArrowRight, Moon, Sun, Building2, Briefcase, Globe, Coins, CheckCircle2, Loader2, ArrowLeft, Info } from 'lucide-react'
+import { User, Mail, Lock, ArrowRight, Building2, Briefcase, Globe, Coins, CheckCircle2, Loader2, ArrowLeft, Info, Check, MoreHorizontal, Package } from 'lucide-react'
 import { AuthShell } from '../components/AuthShell'
-import { Logo, Field, PasswordInput, GoogleG, Modal } from '../components/ui'
+import { Field, PasswordInput, GoogleG, Modal } from '../components/ui'
 import { useApp } from '../context/app-context'
 import { APP_NAME } from '../config'
 import { countries, currencies, businessTypes } from '../lib/data'
@@ -45,18 +45,15 @@ export function Splash() {
     return () => clearTimeout(t)
   }, [nav])
   return (
-    <main className="relative min-h-screen overflow-hidden text-center"
-      style={{ background: 'linear-gradient(135deg,#101315 0%,#171C1F 45%,#1E2529 75%,#293237 100%)', color: '#F3F4F4' }}>
-      {/* subtle diagonal light sweep, as in the reference splash */}
-      <div aria-hidden="true" className="absolute inset-0 pointer-events-none"
-        style={{ background: 'linear-gradient(115deg, transparent 30%, rgba(124,58,237,.28) 52%, rgba(230,75,122,.18) 68%, transparent 88%)' }} />
-      <div className="absolute px-6" style={{ left: '34%', top: '36%' }}>
-        <div aria-hidden="true" style={{ width: 60, height: 60, borderRadius: '50%', background: 'radial-gradient(circle at 34% 30%, #FFD9A0 0%, #FB923C 42%, #F0516B 100%)', boxShadow: '0 0 44px rgba(240,81,107,.55)', animation: 'floaty 2.4s ease-in-out infinite' }} />
-        <h1 className="text-[1.2rem] font-bold mt-6 tracking-tight" style={{ marginLeft: -30 }}>{APP_NAME}</h1>
-        <p className="text-[11px] mt-1" style={{ marginLeft: -30, color: 'rgba(243,244,244,.55)' }}>Inventory your business, in one place.</p>
+    <main className="splash-screen relative flex min-h-[100svh] items-center justify-center overflow-hidden text-center" style={{ color: '#F3F4F4' }}>
+      <div aria-hidden="true" className="splash-glow absolute inset-0 pointer-events-none" />
+      <div className="splash-brand relative z-10 flex flex-col items-center px-6">
+        <div aria-hidden="true" className="splash-orb" />
+        <h1 className="mt-5 text-[1.05rem] font-semibold tracking-tight">{APP_NAME}</h1>
+        <p className="mt-1 text-[10px] tracking-wide" style={{ color: 'rgba(243,244,244,.58)' }}>Inventory your business, in one place.</p>
       </div>
-      <div className="absolute left-1/2 -translate-x-1/2 h-[3px] w-36 rounded-full overflow-hidden" style={{ bottom: '16vh', background: 'rgba(255,255,255,.14)' }}>
-        <div style={{ height: '100%', background: 'var(--grad)', animation: 'barload 1.5s ease forwards' }} />
+      <div aria-hidden="true" className="splash-progress absolute bottom-[12vh] left-1/2 h-[2px] w-28 -translate-x-1/2 overflow-hidden rounded-full">
+        <div className="splash-progress-fill h-full rounded-full" />
       </div>
     </main>
   )
@@ -64,69 +61,69 @@ export function Splash() {
 
 /* ---------- WELCOME ---------- */
 export function Welcome() {
-  const { theme, toggleTheme } = useApp()
   return (
-    <main className="relative min-h-screen overflow-hidden" style={{ background: 'var(--ivory)' }}>
-      <div aria-hidden="true" className="absolute pointer-events-none" style={{ top: '-30vh', right: '-10vw', width: 'min(520px,90vw)', height: '88vh', borderRadius: '50%', background: 'linear-gradient(160deg,var(--oval1),var(--oval2))' }} />
-      <div aria-hidden="true" className="absolute pointer-events-none" style={{ bottom: '-42vh', left: '-16vw', width: 'min(560px,90vw)', height: '88vh', borderRadius: '50%', background: 'linear-gradient(200deg,var(--oval-mid1),var(--oval-mid2))' }} />
-      <div className="relative z-10 max-w-[1120px] mx-auto px-6 md:px-10 min-h-screen flex flex-col">
-        <header className="flex items-center justify-between pt-5">
-          <Logo size={20} />
-          <button onClick={toggleTheme} aria-label="Toggle theme" className="p-2 rounded-full" style={{ background: 'var(--toggle-bg)', border: '1px solid var(--line)', color: 'var(--ink)' }}>
-            {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
-          </button>
-        </header>
-        <div className="flex-1 grid md:grid-cols-2 gap-8 items-center pb-10">
-          <div className="fade-up pt-8 md:pt-0">
-            <h1 className="text-[2.1rem] md:text-[2.8rem] leading-[1.12] font-extrabold tracking-tight">Your business.<br />in better control.</h1>
-            <p className="mt-4 text-[14px] leading-relaxed max-w-[400px]" style={{ color: 'var(--muted)' }}>
-              Understand your inventory, organize your business records and make better decisions — all from one workspace.
-            </p>
-            <div className="mt-12 w-[330px] max-w-full">
-              <Link to="/register" className="grad-btn w-full py-3 text-[13px]">Get started <ArrowRight size={15} /></Link>
-              <p className="text-center text-[12px] mt-3" style={{ color: 'var(--muted)' }}>Already have an account?{' '} <Link to="/login" className="font-bold" style={{ color: 'var(--violet)' }}>Sign in</Link></p>
-            </div>
-          </div>
-          <div className="self-end pb-4"><WelcomeArt /></div>
+    <main className="welcome-page relative min-h-[100svh] overflow-hidden">
+      <div aria-hidden="true" className="welcome-wash welcome-wash-top absolute pointer-events-none" />
+      <div aria-hidden="true" className="welcome-wash welcome-wash-bottom absolute pointer-events-none" />
+      <div className="welcome-layout relative z-10 mx-auto min-h-[100svh] w-full max-w-[1120px] px-4 sm:px-8 md:px-12">
+        <section className="welcome-copy">
+          <h1 className="welcome-title fade-up">Your business.<br />in better control.</h1>
+          <p className="welcome-description fade-up" style={{ animationDelay: '100ms' }}>
+            Understand your inventory, organize your business records, and make decisions with confidence.
+          </p>
+        </section>
+        <WelcomeArt />
+        <div className="welcome-actions fade-up" style={{ animationDelay: '220ms' }}>
+          <Link to="/register" className="welcome-cta grad-btn w-full">Get started <ArrowRight size={17} /></Link>
+          <p>Already have an account?{' '}<Link to="/login" className="font-semibold">Sign in</Link></p>
         </div>
       </div>
     </main>
   )
 }
+
 function WelcomeArt() {
-  const box = (size: number, extra: React.CSSProperties): React.CSSProperties => ({ width: size, height: size, background: 'linear-gradient(145deg,#D9A05B,#B97C3C)', borderRadius: 5, boxShadow: 'inset 0 0 0 2px rgba(120,72,20,.35), inset -14px 0 0 rgba(120,72,20,.14), inset 0 -12px 0 rgba(120,72,20,.14)', position: 'relative', ...extra })
   return (
-    <div aria-hidden="true" className="relative hidden md:block fade-up" style={{ height: 430 }}>
-      {/* rising bars */}
-      <div className="absolute flex items-end gap-[10px]" style={{ right: 56, bottom: 112, height: 190 }}>
-        {[52, 78, 64, 108, 138, 172].map((h, i) => (
-          <div key={i} style={{ width: 34, height: h, borderRadius: '5px 5px 2px 2px', background: i === 5 ? 'linear-gradient(180deg,#F97316,#EA580C)' : `linear-gradient(180deg,#F6A545,#E8813A)`, boxShadow: 'inset 0 -10px 0 rgba(160,80,10,.18)' }} />
-        ))}
+    <div aria-hidden="true" className="welcome-art">
+      <div className="growth-card art-card">
+        <div className="growth-heading"><span>Monthly Growth</span><MoreHorizontal size={13} /></div>
+        <strong>+28.4%</strong>
+        <span className="growth-caption">vs. last month</span>
+        <div className="chart-labels"><span>80K</span><span>50K</span><span>20K</span></div>
+        <svg className="growth-chart" viewBox="0 0 220 92" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="chart-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ff7e61" stopOpacity=".35"/><stop offset="1" stopColor="#ff7e61" stopOpacity=".02"/></linearGradient>
+            <linearGradient id="chart-stroke" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#7651ff"/><stop offset=".72" stopColor="#c15be0"/><stop offset="1" stopColor="#ff765f"/></linearGradient>
+          </defs>
+          <path d="M0 75 C18 69 25 50 43 55 S70 67 88 53 111 20 130 31 153 46 169 37 194 28 220 4 V92 H0Z" fill="url(#chart-fill)" />
+          <path d="M0 75 C18 69 25 50 43 55 S70 67 88 53 111 20 130 31 153 46 169 37 194 28 220 4" fill="none" stroke="url(#chart-stroke)" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="169" cy="37" r="4.5" fill="#a35cdb" stroke="white" strokeWidth="2"/><circle cx="220" cy="4" r="4.5" fill="#ff765f" stroke="white" strokeWidth="2"/>
+          <path d="M0 24H220M0 52H220M0 80H220" stroke="#d8dce5" strokeWidth=".7" strokeDasharray="3 4" />
+        </svg>
+        <div className="chart-months"><span>Jun</span><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span></div>
+        <div className="growth-bars"><i/><i/><i/><i/><i/><i/><i/></div>
       </div>
-      {/* purple growth arrow */}
-      <svg className="absolute" style={{ right: 34, bottom: 200 }} width="210" height="120" viewBox="0 0 210 120">
-        <path d="M6 104 C 70 96, 120 60, 176 22" fill="none" stroke="#8B5CF6" strokeWidth="5" strokeLinecap="round" />
-        <path d="M150 14 L184 12 L182 46" fill="none" stroke="#8B5CF6" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-      {/* cardboard boxes */}
-      <div className="absolute" style={{ left: 24, bottom: 112 }}><div style={box(66, {})} /><div style={box(54, { position: 'absolute', left: 60, top: -34 })} /><div style={box(48, { position: 'absolute', left: 18, top: -78 })} /></div>
-      {/* clipboard with checklist */}
-      <div className="absolute" style={{ right: 120, bottom: 18, width: 128, background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 10, padding: '14px 12px 12px', boxShadow: '0 18px 34px rgba(120,80,30,.18)', transform: 'rotate(-2deg)' }}>
-        <div style={{ width: 44, height: 10, background: '#8A6A42', borderRadius: 5, margin: '-19px auto 10px' }} />
-        {[86, 68, 78].map((w, i) => (
-          <div key={i} className="flex items-center gap-2 mb-2">
-            <span style={{ width: 13, height: 13, borderRadius: 4, background: i === 1 ? 'var(--surface2)' : 'var(--grad)', display: 'inline-grid', placeItems: 'center', color: '#fff', fontSize: 9, flex: 'none' }}>{i !== 1 && '✓'}</span>
-            <span style={{ height: 6, width: `${w}%`, background: 'var(--line)', borderRadius: 3 }} />
-          </div>
-        ))}
-        <div style={{ height: 1, background: 'var(--line)', margin: '6px 0' }} />
-        <div style={{ height: 6, width: '55%', background: 'var(--line)', borderRadius: 3 }} />
+
+      <svg className="growth-arrow" viewBox="0 0 190 110"><defs><linearGradient id="arrow-grad" x1="0" y1="1" x2="1" y2="0"><stop stopColor="#b484ff"/><stop offset="1" stopColor="#7447f5"/></linearGradient></defs><path d="M10 94 C72 80 113 51 165 8" fill="none" stroke="url(#arrow-grad)" strokeWidth="6" strokeLinecap="round" pathLength={100} className="draw-line"/><path d="M147 10 171 3 166 27Z" fill="#7447f5" className="arrow-tip"/></svg>
+
+      <div className="orders-card art-card">
+        <div className="card-heading"><strong>Orders &amp; Shipments</strong><span className="filter-tag">Filters</span><MoreHorizontal size={13}/></div>
+        <div className="order-row"><div className="mini-product"><Package size={17}/></div><div className="order-pills"><span className="pill purple-pill">Ready to Ship / 84</span><span className="pill green-pill">In Stock</span><span className="pill neutral-pill">Delivered / 212</span></div></div>
       </div>
-      <div className="absolute" style={{ left: -6, bottom: 112 }}><div style={box(42, {})} /></div>
+
+      <div className="checklist-card art-card">
+        <div className="card-heading"><strong>Task Checklist</strong><MoreHorizontal size={13}/></div>
+        <ul><li><span><Check size={8}/></span>Count warehouse audit</li><li><span><Check size={8}/></span>Reorder priority items</li><li><span><Check size={8}/></span>Verify supplier records</li></ul>
+      </div>
+
+      <div className="inventory-card art-card">
+        <div className="card-heading"><strong>Inventory Overview</strong><MoreHorizontal size={13}/></div>
+        <div className="inventory-subtitle">Stock Level Status</div>
+        <div className="inventory-content"><div className="stock-photo"><Package size={24}/><span/><i/></div><div className="stock-details"><div><span>Total Stock:</span><b>14,820 items</b></div><div className="stock-meter"><i/></div><div><span>Low Stock Alert:</span><b>3</b></div><div className="stock-meter low"><i/></div></div></div>
+      </div>
     </div>
   )
 }
-
 /* ---------- REGISTER ---------- */
 export function Register() {
   const nav = useNavigate(); const { setDraft, showToast } = useApp()
