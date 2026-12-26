@@ -1,7 +1,7 @@
 // oxlint-disable react/only-export-components -- shared hooks/helpers alongside components
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, Boxes, Package, ShoppingCart, ShoppingBag, Users, Truck, Calculator, BarChart3, Bot, Settings, Search, Bell, Moon, Sun, Menu, X, LogOut, ChevronDown, LifeBuoy } from 'lucide-react'
+import { LayoutDashboard, Boxes, Package, ShoppingCart, ShoppingBag, Users, Truck, Calculator, BarChart3, Settings, Search, Bell, Moon, Sun, Menu, X, LogOut, ChevronDown, LifeBuoy } from 'lucide-react'
 import { Logo } from '../components/ui'
 import { useApp } from '../context/app-context'
 
@@ -15,10 +15,9 @@ const NAV = [
   { to: '/app/suppliers', label: 'Suppliers', icon: Truck },
   { to: '/app/accounting', label: 'Accounting', icon: Calculator },
   { to: '/app/reports', label: 'Reports', icon: BarChart3 },
-  { to: '/app/assistant', label: 'AI Assistant', icon: Bot },
   { to: '/app/settings', label: 'Settings', icon: Settings },
 ]
-export const initials = (n: string) => n.split(' ').map(w => w[0]).slice(0, 2).join('').toUpperCase()
+export const initials = (n: string) => (typeof n === 'string' ? n : '').split(' ').filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '?'
 
 export function AppLayout() {
   const { theme, toggleTheme, business, userName, role, signOut, products, showToast } = useApp()
@@ -41,7 +40,6 @@ export function AppLayout() {
           <NavLink key={n.to} to={n.to} onClick={() => setMobileOpen(false)} title={collapsed ? n.label : undefined}
             className={({ isActive }) => 'nav-item ' + (isActive ? 'active' : '')} style={collapsed ? { justifyContent: 'center' } : undefined}>
             <n.icon size={18} style={{ flex: 'none' }} />{!collapsed && n.label}
-            {!collapsed && n.label === 'AI Assistant' && <span className="ml-auto text-[9px] font-extrabold px-1.5 py-0.5 rounded" style={{ background: 'rgba(255,255,255,.22)' }}>AI</span>}
           </NavLink>
         ))}
       </nav>
@@ -63,7 +61,7 @@ export function AppLayout() {
   return (
     <div className="flex min-h-screen" style={{ background: 'var(--bg)' }}>
       <aside className="hidden lg:block sticky top-0 h-screen flex-none transition-all" style={{ width: collapsed ? 68 : 228, background: 'linear-gradient(180deg,var(--sidebar),var(--sidebar2))', borderRight: '1px solid var(--sidebar-line)' }}>{Sidebar}</aside>
-      {mobileOpen && <div className="fixed inset-0 z-[90] lg:hidden"><div className="absolute inset-0" style={{ background: 'rgba(4,7,9,.65)' }} onClick={() => setMobileOpen(false)} /><aside className="absolute left-0 top-0 h-full w-[240px]" style={{ background: 'linear-gradient(180deg,var(--sidebar),var(--sidebar2))', borderRight: '1px solid var(--sidebar-line)' }}>{Sidebar}</aside></div>}
+      {mobileOpen && <div className="fixed inset-0 z-[90] lg:hidden"><div className="absolute inset-0" style={{ background: 'rgba(4,7,9,.65)' }} onClick={() => setMobileOpen(false)} /><aside className="absolute left-0 top-0 h-full w-[240px]" style={{ background: 'linear-gradient(180deg,var(--sidebar),var(--sidebar2))', borderRight: '1px solid var(--sidebar-line)' }}><button onClick={() => setMobileOpen(false)} aria-label="Close navigation" className="absolute top-3 right-3 p-1.5 rounded-lg z-10" style={{ background: 'none', border: 0, color: 'var(--sidebar-text)' }}><X size={18} /></button>{Sidebar}</aside></div>}
 
       <div className="flex-1 min-w-0 flex flex-col">
         <header className="sticky top-0 z-[60] flex items-center gap-3 px-4 py-3" style={{ background: 'color-mix(in srgb, var(--surface) 88%, transparent)', backdropFilter: 'blur(10px)', borderBottom: '1px solid var(--line)' }}>
@@ -97,10 +95,9 @@ export function AppLayout() {
               <button className="w-full text-left px-2 py-2 rounded-lg text-sm" style={{ background: 'none', border: 0, color: 'var(--danger)' }} onClick={doSignOut}>Sign out</button>
             </div>}
           </div>
-          {mobileOpen && <X className="hidden" />}
         </header>
         <main className="flex-1 p-4 md:p-6 max-w-[1400px] w-full mx-auto"><Outlet /></main>
-        <footer className="px-6 pb-5 text-[11px]" style={{ color: 'var(--muted)' }}>Inventory Studio prototype · Demonstration data · Backend (FastAPI + PostgreSQL) not yet connected</footer>
+        <footer className="px-6 pb-5 text-[11px]" style={{ color: 'var(--muted)' }}>Inventory Studio · Connected to the FastAPI + SQL Server backend</footer>
       </div>
     </div>
   )
