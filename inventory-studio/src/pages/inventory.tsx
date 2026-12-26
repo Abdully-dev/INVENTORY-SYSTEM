@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useSearchParams, Link } from 'react-router-dom'
-import { Plus, Pencil, Trash2, Eye, X } from 'lucide-react'
+import { Plus, Pencil, Trash2, Eye } from 'lucide-react'
 import { useApp } from '../context/app-context'
 import { fmt, stockStatus } from '../lib/data'
 import type { Product } from '../lib/types'
@@ -10,14 +10,17 @@ const badge = (p: Product) => p.qty === 0 ? 'badge-bad' : p.qty <= p.threshold ?
 const empty: Product = { id: '', name: '', sku: '', category: 'Electronics', qty: 0, unit: 'pcs', cost: 0, price: 0, threshold: 10, supplier: '' }
 
 function ProductForm({ initial, onClose }: { initial: Product; onClose: () => void }) {
-  const { addProduct, updateProduct, suppliers, showToast } = useApp()
+  const { addProduct, updateProduct, suppliers, showToast, products, business } = useApp()
   const [f, setF] = useState(initial); const [err, setErr] = useState('')
   const set = (k: keyof Product, v: string | number) => setF(x => ({ ...x, [k]: v }))
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!f.name.trim() || !f.sku.trim()) { setErr('Product name and SKU are required.'); return }
     if (f.price < 0 || f.cost < 0 || f.qty < 0) { setErr('Quantities and prices cannot be negative.'); return }
-    if (initial.id) { updateProduct(f); showToast('Product updated.') } else { addProduct({ ...f, id: 'p'+Date.now() }); showToast('Product added to catalogue.') }
+    if (products.some(p => p.id !== initial.id && p.sku.trim().toLowerCase() === f.sku.trim().toLowerCase())) { setErr('A product with this SKU already exists.'); showToast('A product with this SKU already exists.'); return }
+    const ok = initial.id ? await updateProduct(f) : await addProduct({ ...f, id: '' })
+    if (!ok) return
+    showToast(initial.id ? 'Product updated.' : 'Product added to catalogue.')
     onClose()
   }
   return (
@@ -31,8 +34,8 @@ function ProductForm({ initial, onClose }: { initial: Product; onClose: () => vo
           <Field label="Supplier"><select className="input" style={{ paddingLeft: '.8rem' }} value={f.supplier} onChange={e => set('supplier', e.target.value)}><option value="">Select supplier…</option>{suppliers.map(s => <option key={s.id}>{s.name}</option>)}</select></Field>
           <Field label="Quantity available"><input type="number" min={0} className="input" style={{ paddingLeft: '.8rem' }} value={f.qty} onChange={e => set('qty', +e.target.value)} /></Field>
           <Field label="Unit"><input className="input" style={{ paddingLeft: '.8rem' }} value={f.unit} onChange={e => set('unit', e.target.value)} /></Field>
-          <Field label="Unit cost (TSh)"><input type="number" min={0} className="input" style={{ paddingLeft: '.8rem' }} value={f.cost} onChange={e => set('cost', +e.target.value)} /></Field>
-          <Field label="Selling price (TSh)"><input type="number" min={0} className="input" style={{ paddingLeft: '.8rem' }} value={f.price} onChange={e => set('price', +e.target.value)} /></Field>
+          <Field label={`Unit cost (${business.currency})`}><input type="number" min={0} className="input" style={{ paddingLeft: '.8rem' }} value={f.cost} onChange={e => set('cost', +e.target.value)} /></Field>
+          <Field label={`Selling price (${business.currency})`}><input type="number" min={0} className="input" style={{ paddingLeft: '.8rem' }} value={f.price} onChange={e => set('price', +e.target.value)} /></Field>
           <Field label="Low-stock threshold"><input type="number" min={0} className="input" style={{ paddingLeft: '.8rem' }} value={f.threshold} onChange={e => set('threshold', +e.target.value)} /></Field>
         </div>
         <div className="flex gap-2 justify-end mt-5">
@@ -48,6 +51,7 @@ function useFiltered() {
   const { products } = useApp()
   const [params] = useSearchParams()
   const [q, setQ] = useState(params.get('q') || ''); const [cat, setCat] = useState('All'); const [stat, setStat] = useState('All')
+  useEffect(() => { setQ(params.get('q') || '') }, [params])
   const cats = ['All', ...new Set(products.map(p => p.category))]
   const rows = products.filter(p =>
     (cat === 'All' || p.category === cat) &&
@@ -91,7 +95,7 @@ export function Inventory() {
 }
 
 export function Products() {
-  const { products, deleteProduct, showToast } = useApp()
+  const { products, deleteProduct, showToast, business } = useApp()
   const f = useFiltered(); const [form, setForm] = useState<Product | null>(null); const [confirm, setConfirm] = useState<Product | null>(null)
   return (
     <div className="fade-up">
@@ -100,16 +104,16 @@ export function Products() {
         <Filters {...f} ph="Search products…" />
         {f.rows.length === 0 ? <EmptyState title="No products yet" text="Your catalogue is empty. Add your first product to start tracking stock." action={<button className="grad-btn px-4 py-2 text-sm" onClick={() => setForm(empty)}><Plus size={15} /> Add product</button>} /> : (
           <div className="scroll-x"><table><thead><tr><th>#</th><th>Product name</th><th>Category</th><th>Stock</th><th>Price</th><th>Threshold</th><th>Status</th><th>Actions</th></tr></thead>
-            <tbody>{f.rows.map((p, i) => <tr key={p.id}><td>{i + 1}</td><td className="font-semibold">{p.name}<span className="block text-[11px] font-normal" style={{ color: 'var(--muted)' }}>{p.sku}</span></td><td>{p.category}</td><td>{p.qty} {p.unit}</td><td className="font-bold">{fmt(p.price)}</td><td>{p.threshold}</td><td><span className={'badge ' + badge(p)}>{stockStatus(p)}</span></td>
+            <tbody>{f.rows.map((p, i) => <tr key={p.id}><td>{i + 1}</td><td className="font-semibold">{p.name}<span className="block text-[11px] font-normal" style={{ color: 'var(--muted)' }}>{p.sku}</span></td><td>{p.category}</td><td>{p.qty} {p.unit}</td><td className="font-bold">{fmt(p.price, business.currency)}</td><td>{p.threshold}</td><td><span className={'badge ' + badge(p)}>{stockStatus(p)}</span></td>
               <td className="whitespace-nowrap"><button className="p-1.5" style={{ background: 'none', border: 0, color: 'var(--violet)' }} aria-label={`Edit ${p.name}`} onClick={() => setForm(p)}><Pencil size={16} /></button>
                 <button className="p-1.5" style={{ background: 'none', border: 0, color: 'var(--danger)' }} aria-label={`Delete ${p.name}`} onClick={() => setConfirm(p)}><Trash2 size={16} /></button></td></tr>)}</tbody></table></div>)}
         <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>Showing {f.rows.length} of {products.length} products</p>
       </section>
       {form && <ProductForm initial={form} onClose={() => setForm(null)} />}
       {confirm && <Modal danger title="Delete product?" onClose={() => setConfirm(null)}>
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>“{confirm.name}” will be removed from the catalogue. This cannot be undone in the prototype.</p>
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>“{confirm.name}” will be archived on the server and removed from the catalogue.</p>
         <div className="flex gap-2 justify-end mt-5"><button className="btn-ghost px-4 py-2 text-sm" onClick={() => setConfirm(null)}>Cancel</button>
-          <button className="px-5 py-2 text-sm font-bold text-white rounded-[10px]" style={{ background: '#DC2626', border: 0 }} onClick={() => { deleteProduct(confirm.id); showToast('Product deleted.'); setConfirm(null) }}>Delete</button></div>
+          <button className="px-5 py-2 text-sm font-bold text-white rounded-[10px]" style={{ background: '#DC2626', border: 0 }} onClick={async () => { const ok = await deleteProduct(confirm.id); if (ok) { showToast('Product deleted.'); setConfirm(null) } }}>Delete</button></div>
       </Modal>}
       <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>Tip: thresholds drive the low-stock alerts on the Dashboard and in Inventory. <Link to="/app/inventory" className="font-bold" style={{ color: 'var(--violet)' }}>View inventory →</Link></p>
     </div>
@@ -117,20 +121,20 @@ export function Products() {
 }
 
 function ProductDetail({ p, onClose, purchases, sales }: { p: Product; onClose: () => void; purchases: ReturnType<typeof useApp>['purchases']; sales: ReturnType<typeof useApp>['sales'] }) {
+  const { business } = useApp()
   const margin = p.price ? Math.round(((p.price - p.cost) / p.price) * 100) : 0
   const hist = [
-    ...purchases.filter(x => x.supplier === p.supplier).map(x => ({ d: x.date, t: `Purchase from ${x.supplier}`, a: fmt(x.amount) })),
-    ...sales.slice(0, 2).map(x => ({ d: x.date, t: `Sold to ${x.customer}`, a: fmt(x.amount) })),
+    ...purchases.filter(x => x.supplier === p.supplier).map(x => ({ d: x.date, t: `Purchase from ${x.supplier}`, a: fmt(x.amount, business.currency) })),
+    ...sales.slice(0, 2).map(x => ({ d: x.date, t: `Sold to ${x.customer}`, a: fmt(x.amount, business.currency) })),
   ].sort((a, b) => b.d.localeCompare(a.d)).slice(0, 5)
   return (
     <Modal title={p.name} onClose={onClose}>
       <div className="flex gap-2 flex-wrap mb-4"><span className="badge badge-grey">{p.sku}</span><span className="badge badge-info">{p.category}</span><span className={'badge ' + badge(p)}>{stockStatus(p)}</span></div>
       <div className="grid grid-cols-2 gap-3 text-sm">
-        {[['Quantity available', `${p.qty} ${p.unit}`], ['Unit cost', fmt(p.cost)], ['Selling price', fmt(p.price)], ['Gross margin', `${margin}%`], ['Stock value', fmt(p.qty * p.cost)], ['Supplier', p.supplier || '—'], ['Reorder threshold', `${p.threshold} ${p.unit}`]].map(([l, v]) => (
+        {[['Quantity available', `${p.qty} ${p.unit}`], ['Unit cost', fmt(p.cost, business.currency)], ['Selling price', fmt(p.price, business.currency)], ['Gross margin', `${margin}%`], ['Stock value', fmt(p.qty * p.cost, business.currency)], ['Supplier', p.supplier || '—'], ['Reorder threshold', `${p.threshold} ${p.unit}`]].map(([l, v]) => (
           <div key={l} className="rounded-xl p-3" style={{ background: 'var(--surface2)', border: '1px solid var(--line)' }}><p className="text-[11px] font-semibold" style={{ color: 'var(--muted)' }}>{l}</p><p className="font-bold mt-0.5">{v}</p></div>
         ))}
       </div>
-      <button onClick={onClose} aria-label="Close" className="absolute top-4 right-4 hidden"><X size={16} /></button>
       <h3 className="font-bold mt-5 mb-2 text-sm">Recent history</h3>
       {hist.map((h, i) => <div key={i} className="flex justify-between text-sm py-2" style={{ borderTop: '1px solid var(--line)' }}><span>{h.t}<span className="block text-[11px]" style={{ color: 'var(--muted)' }}>{h.d}</span></span><strong>{h.a}</strong></div>)}
     </Modal>

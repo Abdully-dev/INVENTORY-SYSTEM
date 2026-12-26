@@ -6,6 +6,7 @@ import { Field, PasswordInput, GoogleG, Modal } from '../components/ui'
 import { useApp } from '../context/app-context'
 import { APP_NAME } from '../config'
 import { countries, currencies, businessTypes } from '../lib/data'
+import type { Business } from '../lib/types'
 
 const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)
 
@@ -17,13 +18,12 @@ function GoogleButton() {
     </button>
     {open && <Modal title="Google authentication" onClose={() => setOpen(false)}>
       <p className="text-sm leading-relaxed" style={{ color: 'var(--muted)' }}>
-        Google sign-in is not connected yet. It will use a genuine OAuth flow verified by the FastAPI backend —
-        this button does <strong>not</strong> sign you in or store any credentials. In the meantime, please use
-        email and password, or explore the workspace with demo data.
+        Google sign-in is not available on the backend yet. Please use
+        email and password instead — your password is sent only to the
+        backend API and is never stored in the browser.
       </p>
       <div className="flex gap-2 mt-5 justify-end">
         <button className="btn-ghost px-4 py-2 text-sm" onClick={() => setOpen(false)}>Got it</button>
-        <Link to="/app/dashboard" className="grad-btn px-4 py-2 text-sm" onClick={() => setOpen(false)}>Explore demo</Link>
       </div>
     </Modal>}
   </>)
@@ -126,17 +126,19 @@ function WelcomeArt() {
 }
 /* ---------- REGISTER ---------- */
 export function Register() {
-  const nav = useNavigate(); const { setDraft, showToast } = useApp()
+  const nav = useNavigate(); const { startRegistration } = useApp()
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [pw, setPw] = useState('')
-  const [errs, setErrs] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false)
+  const [errs, setErrs] = useState<Record<string, string>>({})
   const submit = (e: FormEvent) => {
     e.preventDefault(); const er: Record<string, string> = {}
     if (name.trim().length < 2) er.name = 'Please enter your full name.'
     if (!emailOk(email)) er.email = 'Please enter a valid email address.'
-    if (pw.length < 8) er.pw = 'Password must be at least 8 characters.'
+    if (pw.length < 12) er.pw = 'Password must be at least 12 characters.'
     setErrs(er); if (Object.keys(er).length) return
-    setBusy(true)
-    setTimeout(() => { setDraft(name.trim(), email.trim()); showToast('Account draft created — now set up your business. (Backend not connected yet.)'); nav('/setup') }, 600)
+    // Kept in memory only until Step 2 submits registration to the backend.
+    startRegistration(name.trim(), email.trim(), pw)
+    setPw('')
+    nav('/setup')
   }
   return (
     <AuthShell step="Step 1 of 2">
@@ -154,26 +156,32 @@ export function Register() {
         <Field label="Password" icon={<Lock size={16} />} error={errs.pw}>
           <PasswordInput placeholder="Enter password" value={pw} onChange={e => setPw(e.target.value)} autoComplete="new-password" />
         </Field>
-        <button className="grad-btn w-full py-3 text-sm mt-6" disabled={busy}>{busy ? <><Loader2 size={16} className="animate-spin" /> Creating…</> : 'Create account'}</button>
+        <button className="grad-btn w-full py-3 text-sm mt-6">Create account</button>
       </form>
       <p className="text-center text-sm mt-4" style={{ color: 'var(--muted)' }}>Already have an account?{' '} <Link to="/login" className="font-bold" style={{ color: 'var(--violet)' }}>Sign in</Link></p>
-      <p className="text-center text-[11px] mt-6 flex items-center justify-center gap-1" style={{ color: 'var(--muted)' }}><Info size={12} /> Prototype — registration is not yet saved to a server.</p>
+      <p className="text-center text-[11px] mt-6 flex items-center justify-center gap-1" style={{ color: 'var(--muted)' }}><Info size={12} /> Your account is created on the secure backend when you finish Step 2.</p>
     </AuthShell>
   )
 }
 
 /* ---------- LOGIN ---------- */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function Login() {
-  const nav = useNavigate(); const { completeSignIn, showToast } = useApp()
-  const [email, setEmail] = useState(''); const [pw, setPw] = useState(''); const [remember, setRemember] = useState(true)
+  const nav = useNavigate(); const { login } = useApp()
+  const [orgId, setOrgId] = useState(() => { try { return localStorage.getItem('is:orgId') || '' } catch { return '' } })
+  const [email, setEmail] = useState(''); const [pw, setPw] = useState('')
   const [errs, setErrs] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false)
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault(); const er: Record<string, string> = {}
+    if (!UUID_RE.test(orgId.trim())) er.org = 'Enter the Organization ID shown when your workspace was created.'
     if (!emailOk(email)) er.email = 'Please enter a valid email address.'
     if (!pw) er.pw = 'Please enter your password.'
     setErrs(er); if (Object.keys(er).length) return
     setBusy(true)
-    setTimeout(() => { completeSignIn(undefined, email.trim()); showToast(`Welcome back${remember ? '' : ' (session only)'} — signed in to demo workspace.`); nav('/app/dashboard') }, 600)
+    const ok = await login(orgId, email, pw)
+    setPw('')
+    setBusy(false)
+    if (ok) nav('/app/dashboard')
   }
   return (
     <AuthShell>
@@ -182,14 +190,16 @@ export function Login() {
       <div className="mt-6"><GoogleButton /></div>
       <OrDivider />
       <form onSubmit={submit} noValidate>
+        <Field label="Organization ID" icon={<Building2 size={16} />} error={errs.org}>
+          <input className="input" placeholder="Shown when your workspace was created" value={orgId} onChange={e => setOrgId(e.target.value)} autoComplete="off" />
+        </Field>
         <Field label="Email address" icon={<Mail size={16} />} error={errs.email}>
           <input className="input" placeholder="hello@app.com" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" inputMode="email" />
         </Field>
         <Field label="Password" icon={<Lock size={16} />} error={errs.pw}>
-          <PasswordInput placeholder="Enter password" value={pw} onChange={e => setPw(e.target.value)} />
+          <PasswordInput placeholder="Enter password" value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" />
         </Field>
-        <div className="flex items-center justify-between mt-3 text-sm">
-          <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} /> Remember me</label>
+        <div className="flex items-center justify-end mt-3 text-sm">
           <Link to="/forgot" className="font-semibold" style={{ color: 'var(--violet)' }}>Forgot password?</Link>
         </div>
         <button className="grad-btn w-full py-3 text-sm mt-5" disabled={busy}>{busy ? <><Loader2 size={16} className="animate-spin" /> Signing in…</> : 'Sign in'}</button>
@@ -210,12 +220,12 @@ export function Forgot() {
   return (
     <AuthShell>
       <h1 className="text-[1.35rem] font-bold text-center tracking-tight">Reset your password</h1>
-      <p className="text-center text-sm mt-2 leading-relaxed" style={{ color: 'var(--muted)' }}>Enter the email you used to register and we’ll send you a link to reset your password.</p>
+      <p className="text-center text-sm mt-2 leading-relaxed" style={{ color: 'var(--muted)' }}>Password-reset emails are not available on the server yet. Ask your workspace administrator to update your password, then sign in with the new one.</p>
       {state === 'sent' ? (
         <div className="mt-7 text-center fade-up">
-          <CheckCircle2 size={44} className="mx-auto" style={{ color: 'var(--ok)' }} />
-          <p className="font-bold mt-3">Check your inbox</p>
-          <p className="text-sm mt-1" style={{ color: 'var(--muted)' }}>If an account exists for <strong>{email}</strong>, a reset link is on its way. <span className="block text-xs mt-2">(Demo — no email was actually sent; the backend is not connected yet.)</span></p>
+          <Info size={40} className="mx-auto" style={{ color: 'var(--violet)' }} />
+          <p className="font-bold mt-3">No email was sent</p>
+          <p className="text-sm mt-1" style={{ color: 'var(--muted)' }}>The backend has no password-reset delivery yet, so nothing was sent to <strong>{email}</strong>. Please contact your workspace administrator.</p>
         </div>
       ) : (
         <form onSubmit={submit} noValidate className="mt-5">
@@ -232,18 +242,21 @@ export function Forgot() {
 
 /* ---------- BUSINESS SETUP ---------- */
 export function Setup() {
-  const nav = useNavigate(); const { business, setBusiness, completeSignIn, showToast } = useApp()
-  const [form, setForm] = useState(business)
-  const [errs, setErrs] = useState<Record<string, string>>({})
+  const nav = useNavigate(); const { register } = useApp()
+  const [form, setForm] = useState<Business>({ name: '', type: '', country: '', currency: '' })
+  const [errs, setErrs] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false)
   const set = (k: string, v: string) => setForm(f => k === 'country' ? { ...f, country: v, currency: currencies[v] || f.currency } : { ...f, [k]: v })
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault(); const er: Record<string, string> = {}
     if (!form.name.trim()) er.name = 'Business name is required.'
     if (!form.type) er.type = 'Select a business type.'
     if (!form.country) er.country = 'Select your country.'
     if (!form.currency.trim()) er.currency = 'Currency is required.'
     setErrs(er); if (Object.keys(er).length) return
-    setBusiness({ ...form, name: form.name.trim() }); completeSignIn(); showToast('Business setup saved locally (demo).'); nav('/complete')
+    setBusy(true)
+    const ok = await register({ ...form, name: form.name.trim() })
+    setBusy(false)
+    if (ok) nav('/complete')
   }
   const sel = () => <span className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-xs" style={{ color: 'var(--muted)' }}>▾</span>
   return (
@@ -252,7 +265,7 @@ export function Setup() {
       <p className="text-sm mt-1" style={{ color: 'var(--muted)' }}>This helps us tailor your experience.</p>
       <form onSubmit={submit} noValidate>
         <Field label="Business name" icon={<Building2 size={16} />} error={errs.name}>
-          <input className="input" placeholder="First names in sesname" value={form.name} onChange={e => set('name', e.target.value)} />
+          <input className="input" placeholder="e.g. Amina Hassan" value={form.name} onChange={e => set('name', e.target.value)} />
         </Field>
         <Field label="Business type" icon={<Briefcase size={16} />} error={errs.type}>
           <select className="input" value={form.type} onChange={e => set('type', e.target.value)}><option value="">Select business type</option>{businessTypes.map(t => <option key={t}>{t}</option>)}</select>{sel()}
@@ -261,11 +274,11 @@ export function Setup() {
           <select className="input" value={form.country} onChange={e => set('country', e.target.value)}><option value="">Select country</option>{countries.map(c => <option key={c}>{c}</option>)}</select>{sel()}
         </Field>
         <Field label="Currency" icon={<Coins size={16} />} error={errs.currency}>
-          <select className="input" value={form.currency} onChange={e => set('currency', e.target.value)}>{[...new Set(Object.values(currencies))].map(c => <option key={c}>{c}</option>)}<option>TSh</option></select>{sel()}
+          <select className="input" value={form.currency} onChange={e => set('currency', e.target.value)}><option value="">Select currency</option>{[...new Set(Object.values(currencies))].map(c => <option key={c}>{c}</option>)}</select>{sel()}
         </Field>
         <div className="flex items-center justify-between mt-7 gap-3">
           <button type="button" className="btn-ghost px-4 py-2.5 text-sm" onClick={() => nav('/register')}><ArrowLeft size={15} /> Back</button>
-          <button className="grad-btn px-6 py-2.5 text-sm">Finish setup <ArrowRight size={15} /></button>
+          <button className="grad-btn px-6 py-2.5 text-sm" disabled={busy}>{busy ? <><Loader2 size={16} className="animate-spin" /> Creating workspace…</> : <>Finish setup <ArrowRight size={15} /></>}</button>
         </div>
       </form>
     </AuthShell>
@@ -274,7 +287,7 @@ export function Setup() {
 
 /* ---------- COMPLETE ---------- */
 export function Complete() {
-  const { business } = useApp()
+  const { business, organizationId } = useApp()
   return (
     <AuthShell>
       <div className="text-center pt-10 fade-up">
@@ -283,6 +296,7 @@ export function Complete() {
         <p className="text-sm mt-2" style={{ color: 'var(--muted)' }}>Everything is in place. Let’s get to work.</p>
         <p className="mt-5 inline-block surface px-4 py-2 text-sm font-bold">{business.name || 'Your business'}</p>
         <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{[business.type, business.country, business.currency].filter(Boolean).join(' · ')}</p>
+        {organizationId && <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>Your Organization ID (needed to sign in next time):<span className="block font-mono font-bold mt-1" style={{ color: 'var(--ink)' }}>{organizationId}</span></p>}
         <div className="mt-8"><Link to="/app/dashboard" className="grad-btn px-8 py-3 text-sm">Go to dashboard <ArrowRight size={16} /></Link></div>
       </div>
     </AuthShell>
