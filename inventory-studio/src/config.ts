@@ -1,2 +1,3 @@
 export const APP_NAME = 'Inventory Studio'
-export const DEMO_LABEL = 'Prototype · demonstration data — not connected to a live backend yet.'
+// Shown on dashboard/reports. No secrets here — purely public UI text.
+export const DATA_NOTE = 'Live data from the backend API.'

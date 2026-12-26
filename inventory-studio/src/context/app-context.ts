@@ -1,20 +1,24 @@
 import { createContext, useContext } from 'react'
-import type { Product, Sale, Purchase, Customer, Supplier, Tx, Business } from '../lib/types'
+import type { Product, Sale, Purchase, Customer, Supplier, Tx, Business, StockLocation } from '../lib/types'
 
 export type Theme = 'light' | 'dark'
 export interface AppState {
   theme: Theme; toggleTheme: () => void
   userName: string; email: string; business: Business; role: string
   products: Product[]; sales: Sale[]; purchases: Purchase[]; customers: Customer[]; suppliers: Supplier[]; txs: Tx[]
-  signedIn: boolean
-  setDraft: (n: string, e: string) => void
-  completeSignIn: (name?: string, email?: string) => void
-  setBusiness: (b: Business) => void; setRole: (r: string) => void
-  addProduct: (p: Product) => void; updateProduct: (p: Product) => void; deleteProduct: (id: string) => void
-  addSale: (s: Sale, productId?: string, qty?: number) => void
-  updateSale: (s: Sale) => void
-  addPurchase: (p: Purchase, productId?: string, qty?: number) => void
-  addCustomer: (c: Customer) => void; addSupplier: (s: Supplier) => void
+  locations: StockLocation[]
+  signedIn: boolean; authReady: boolean; dataReady: boolean
+  organizationId: string
+  hasRegDraft: boolean
+  startRegistration: (fullName: string, email: string, password: string) => void
+  register: (b: Business) => Promise<boolean>
+  login: (organizationId: string, email: string, password: string) => Promise<boolean>
+  setBusiness: (b: Business) => Promise<boolean>; setRole: (r: string) => void
+  addProduct: (p: Product) => Promise<boolean>; updateProduct: (p: Product) => Promise<boolean>; deleteProduct: (id: string) => Promise<boolean>
+  addSale: (s: Sale, productId?: string, qty?: number) => Promise<boolean>
+  updateSale: (s: Sale) => Promise<boolean>
+  addPurchase: (p: Purchase, productId?: string, qty?: number) => Promise<boolean>
+  addCustomer: (c: Customer) => Promise<boolean>; addSupplier: (s: Supplier) => Promise<boolean>
   signOut: () => void
   toast: string; showToast: (m: string) => void
 }

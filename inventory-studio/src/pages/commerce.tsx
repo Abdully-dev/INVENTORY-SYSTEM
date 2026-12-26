@@ -8,9 +8,8 @@ import { Modal, SearchBox, EmptyState, Field } from '../components/ui'
 const payBadge = (s: string) => s === 'Paid' ? 'badge-ok' : s === 'Pending' ? 'badge-warn' : 'badge-info'
 // Credit sale = still owed (Pending/Partial, or sold on Credit). Anything Paid on a real method is a cash sale.
 const isCreditSale = (s: { status: string; method: string }) => s.method === 'Credit' || s.status !== 'Paid'
-const today = () => new Date().toISOString().slice(0, 10)
-let seq = 100
-const nextId = (p: string) => `${p}${++seq}`
+// Local ISO date (not toISOString slicing, which can shift the day by timezone).
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 export function Sales() {
   const { sales, customers, products, business, addSale, updateSale, showToast } = useApp()
@@ -20,24 +19,27 @@ export function Sales() {
   const [ef, setEf] = useState({ date: '', status: 'Paid' as typeof sales[0]['status'], method: 'Cash' })
   const openEdit = (s: typeof sales[0]) => { setEdit(s); setEf({ date: s.date, status: s.status, method: s.method }); setView(null) }
   const willSettle = !!edit && ef.status === 'Paid' && isCreditSale(edit)
-  const submitEdit = (e: FormEvent) => { e.preventDefault(); if (!edit) return
-    updateSale({ ...edit, date: ef.date, status: ef.status, method: ef.method })
+  const submitEdit = async (e: FormEvent) => { e.preventDefault(); if (!edit) return
+    const ok = await updateSale({ ...edit, date: ef.date, status: ef.status, method: ef.method })
+    if (!ok) return
     showToast(willSettle ? `Credit sale settled — now a cash sale: ${fmt(edit.amount, business.currency)} paid by ${edit.customer}.` : 'Sale updated.')
     setEdit(null) }
   const rows = sales.filter(s => (st === 'All' || s.status === st) && (s.customer + s.id).toLowerCase().includes(q.toLowerCase()))
   const total = sales.reduce((a, s) => a + s.amount, 0)
   const [f, setF] = useState({ customer: customers[0]?.name || '', product: products[0]?.id || '', qty: 1, date: today(), status: 'Paid' as const, method: 'Mobile money' })
   const prod = products.find(p => p.id === f.product)
-  const submit = (e: FormEvent) => { e.preventDefault(); if (!prod) return
+  const openSale = () => { if (products.length === 0) { showToast('Add a product first — there is nothing to sell yet.'); return } if (customers.length === 0) { showToast('Add a customer first — a sale must be recorded against a customer.'); return } setF(v => ({ ...v, customer: customers.find(c => c.name === v.customer)?.name || customers[0]?.name || v.customer, product: products.find(p => p.id === v.product)?.id || products[0]?.id || v.product })); setOpen(true) }
+  const submit = async (e: FormEvent) => { e.preventDefault(); if (!prod) { showToast('Add a product first — there is nothing to sell yet.'); return } if (customers.length === 0) { showToast('Add a customer first — a sale must be recorded against a customer.'); return }
     if (f.qty > prod.qty) { showToast(`Only ${prod.qty} ${prod.unit} in stock.`); return }
     const amount = f.qty * prod.price
-    addSale({ id: nextId('s'), date: f.date, customer: f.customer, items: f.qty, amount, status: f.status, method: f.method }, prod.id, f.qty)
+    const ok = await addSale({ id: '', date: f.date, customer: f.customer, items: f.qty, amount, status: f.status, method: f.method }, prod.id, f.qty)
+    if (!ok) return
     showToast(`Sale recorded: ${fmt(amount, business.currency)} — stock updated.`); setOpen(false) }
   return (
     <div className="fade-up">
-      <Head title="Sales" sub="Find your recent transactions and record new sales." action={<button className="grad-btn px-4 py-2 text-sm" onClick={() => setOpen(true)}><Plus size={16} /> New sale</button>} />
+      <Head title="Sales" sub="Find your recent transactions and record new sales." action={<button className="grad-btn px-4 py-2 text-sm" onClick={openSale}><Plus size={16} /> New sale</button>} />
       <div className="grid sm:grid-cols-3 gap-4 mb-4">
-        {[['Total sales (demo)', fmt(total, business.currency), '+8.2%'], ['Transactions', sales.length, `${sales.filter(s => s.status === 'Paid').length} paid`], ['Customers', customers.length, 'active']].map(([l, v, d]) => (
+        {[['Total sales', fmt(total, business.currency), `${sales.filter(s => s.status === 'Paid').length} paid in full`], ['Transactions', sales.length, `${sales.filter(s => s.status === 'Paid').length} paid`], ['Customers', customers.length, 'active']].map(([l, v, d]) => (
           <div key={l} className="surface p-4"><p className="text-[12px] font-semibold" style={{ color: 'var(--muted)' }}>{l}</p><p className="text-xl font-extrabold mt-1">{v}</p><p className="text-[11px] font-bold mt-1" style={{ color: 'var(--ok)' }}>{d}</p></div>))}
       </div>
       <section className="surface p-5">
@@ -60,7 +62,7 @@ export function Sales() {
           <Field label="Payment status"><select className="input" style={{ paddingLeft: '.8rem' }} value={f.status} onChange={e => setF({ ...f, status: e.target.value as never })}>{['Paid', 'Pending', 'Partial'].map(s => <option key={s}>{s}</option>)}</select></Field>
           <Field label="Payment method"><select className="input" style={{ paddingLeft: '.8rem' }} value={f.method} onChange={e => setF({ ...f, method: e.target.value })}>{['Mobile money', 'Bank transfer', 'Card', 'Cash', 'Credit'].map(s => <option key={s}>{s}</option>)}</select></Field>
         </div>
-        {prod && <p className="text-sm font-bold mt-3">Total: {fmt(f.qty * prod.price, business.currency)} <span className="font-normal" style={{ color: 'var(--muted)' }}>({fmt(prod.price)} × {f.qty})</span></p>}
+        {prod && <p className="text-sm font-bold mt-3">Total: {fmt(f.qty * prod.price, business.currency)} <span className="font-normal" style={{ color: 'var(--muted)' }}>({fmt(prod.price, business.currency)} × {f.qty})</span></p>}
         <div className="flex gap-2 justify-end mt-5"><button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => setOpen(false)}>Cancel</button><button className="grad-btn px-5 py-2 text-sm">Record sale</button></div>
       </form></Modal>}
       {view && <Modal title={`Sale ${view.id.toUpperCase()}`} onClose={() => setView(null)}>
@@ -96,21 +98,23 @@ export function Purchases() {
   const rows = purchases.filter(p => (p.supplier + p.id).toLowerCase().includes(q.toLowerCase()))
   const [f, setF] = useState({ supplier: suppliers[0]?.name || '', product: products[0]?.id || '', qty: 10, date: today(), status: 'Paid' as const })
   const prod = products.find(p => p.id === f.product)
-  const submit = (e: FormEvent) => { e.preventDefault(); if (!prod) return
+  const openPurchase = () => { if (products.length === 0) { showToast('Add a product first — purchases receive stock into a product.'); return } setF(v => ({ ...v, supplier: suppliers.find(s => s.name === v.supplier)?.name || suppliers[0]?.name || v.supplier, product: products.find(p => p.id === v.product)?.id || products[0]?.id || v.product })); setOpen(true) }
+  const submit = async (e: FormEvent) => { e.preventDefault(); if (!prod) { showToast('Add a product first — purchases receive stock into a product.'); return }
     const amount = f.qty * prod.cost
-    addPurchase({ id: nextId('b'), date: f.date, supplier: f.supplier, items: f.qty, amount, status: f.status }, prod.id, f.qty)
+    const ok = await addPurchase({ id: '', date: f.date, supplier: f.supplier, items: f.qty, amount, status: f.status }, prod.id, f.qty)
+    if (!ok) return
     showToast(`Purchase recorded: ${fmt(amount, business.currency)} — stock received.`); setOpen(false) }
   return (
     <div className="fade-up">
-      <Head title="Purchases" sub="Stock purchases from suppliers, quantities and payment status." action={<button className="grad-btn px-4 py-2 text-sm" onClick={() => setOpen(true)}><Plus size={16} /> New purchase</button>} />
+      <Head title="Purchases" sub="Stock purchases from suppliers, quantities and payment status." action={<button className="grad-btn px-4 py-2 text-sm" onClick={openPurchase}><Plus size={16} /> New purchase</button>} />
       <div className="grid sm:grid-cols-3 gap-4 mb-4">
-        {[['Total purchases (demo)', fmt(purchases.reduce((a, p) => a + p.amount, 0), business.currency)], ['Orders', purchases.length], ['Outstanding', fmt(purchases.filter(p => p.status !== 'Paid').reduce((a, p) => a + p.amount, 0), business.currency)]].map(([l, v]) => (
+        {[['Total purchases', fmt(purchases.reduce((a, p) => a + p.amount, 0), business.currency)], ['Orders', purchases.length], ['Not yet received', fmt(purchases.filter(p => p.status !== 'Paid').reduce((a, p) => a + p.amount, 0), business.currency)]].map(([l, v]) => (
           <div key={l as string} className="surface p-4"><p className="text-[12px] font-semibold" style={{ color: 'var(--muted)' }}>{l}</p><p className="text-xl font-extrabold mt-1">{v}</p></div>))}
       </div>
       <section className="surface p-5">
         <div className="mb-4 max-w-sm"><SearchBox value={q} onChange={setQ} placeholder="Search purchases or supplier…" /></div>
         {rows.length === 0 ? <EmptyState title="No purchases found" text="Record a purchase to receive stock into inventory." /> : (
-          <div className="scroll-x"><table><thead><tr><th>#</th><th>Date</th><th>Supplier</th><th>Items</th><th>Cost</th><th>Payment status</th></tr></thead>
+          <div className="scroll-x"><table><thead><tr><th>#</th><th>Date</th><th>Supplier</th><th>Items</th><th>Cost</th><th>Status</th></tr></thead>
             <tbody>{rows.map((p, i) => <tr key={p.id}><td>{i + 1}</td><td>{p.date}</td><td className="font-semibold">{p.supplier}</td><td>{p.items}</td><td className="font-bold">{fmt(p.amount, business.currency)}</td><td><span className={'badge ' + payBadge(p.status)}>{p.status}</span></td></tr>)}</tbody></table></div>)}
       </section>
       {open && <Modal title="New purchase" onClose={() => setOpen(false)}><form onSubmit={submit}>
@@ -121,7 +125,7 @@ export function Purchases() {
           <Field label="Date"><input type="date" className="input" style={{ paddingLeft: '.8rem' }} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Field>
           <Field label="Payment status"><select className="input" style={{ paddingLeft: '.8rem' }} value={f.status} onChange={e => setF({ ...f, status: e.target.value as never })}>{['Paid', 'Pending', 'Partial'].map(s => <option key={s}>{s}</option>)}</select></Field>
         </div>
-        {prod && <p className="text-sm font-bold mt-3">Total cost: {fmt(f.qty * prod.cost, business.currency)} <span className="font-normal" style={{ color: 'var(--muted)' }}>({fmt(prod.cost)} × {f.qty})</span></p>}
+        {prod && <p className="text-sm font-bold mt-3">Total cost: {fmt(f.qty * prod.cost, business.currency)} <span className="font-normal" style={{ color: 'var(--muted)' }}>({fmt(prod.cost, business.currency)} × {f.qty})</span></p>}
         <div className="flex gap-2 justify-end mt-5"><button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => setOpen(false)}>Cancel</button><button className="grad-btn px-5 py-2 text-sm">Record purchase</button></div>
       </form></Modal>}
     </div>
@@ -133,9 +137,11 @@ export function Customers() {
   const [q, setQ] = useState(''); const [open, setOpen] = useState(false); const [view, setView] = useState<typeof customers[0] | null>(null)
   const [f, setF] = useState({ name: '', email: '', phone: '', location: '' }); const [err, setErr] = useState('')
   const rows = customers.filter(c => (c.name + c.email + c.location).toLowerCase().includes(q.toLowerCase()))
-  const submit = (e: FormEvent) => { e.preventDefault()
+  const submit = async (e: FormEvent) => { e.preventDefault()
     if (!f.name.trim() || !f.email.includes('@')) { setErr('Name and a valid email are required.'); return }
-    addCustomer({ id: nextId('c'), ...f, balance: 0, spent: 0, orders: 0 }); showToast('Customer added.'); setOpen(false) }
+    const ok = await addCustomer({ id: '', ...f, balance: 0, spent: 0, orders: 0 })
+    if (!ok) return
+    showToast('Customer added.'); setOpen(false) }
   return (
     <div className="fade-up">
       <Head title="Customers" sub="Contact details, purchase history and outstanding balances." action={<button className="grad-btn px-4 py-2 text-sm" onClick={() => setOpen(true)}><Plus size={16} /> Add customer</button>} />
@@ -161,8 +167,8 @@ export function Customers() {
         <p className="text-sm" style={{ color: 'var(--muted)' }}>{view.email} · {view.phone} · {view.location}</p>
         <div className="grid grid-cols-3 gap-3 mt-4">{[[ 'Orders', view.orders], ['Total spent', fmt(view.spent, business.currency)], ['Balance owed', fmt(view.balance, business.currency)]].map(([l, v]) => <div key={l as string} className="rounded-xl p-3 text-center" style={{ background: 'var(--surface2)', border: '1px solid var(--line)' }}><p className="text-[11px]" style={{ color: 'var(--muted)' }}>{l}</p><p className="font-extrabold text-sm mt-1">{v}</p></div>)}</div>
         <h3 className="font-bold text-sm mt-5 mb-2">Purchase history</h3>
-        {sales.filter(s => s.customer === view.name).length === 0 ? <p className="text-sm" style={{ color: 'var(--muted)' }}>No sales recorded for this customer in the demo data.</p> :
-          sales.filter(s => s.customer === view.name).map(s => <div key={s.id} className="flex justify-between text-sm py-2" style={{ borderTop: '1px solid var(--line)' }}><span>{s.date} · {s.items} items</span><strong>{fmt(s.amount)}</strong></div>)}
+        {sales.filter(s => s.customer === view.name).length === 0 ? <p className="text-sm" style={{ color: 'var(--muted)' }}>No sales recorded for this customer yet.</p> :
+          sales.filter(s => s.customer === view.name).map(s => <div key={s.id} className="flex justify-between text-sm py-2" style={{ borderTop: '1px solid var(--line)' }}><span>{s.date} · {s.items} items</span><strong>{fmt(s.amount, business.currency)}</strong></div>)}
       </Modal>}
     </div>
   )
@@ -173,9 +179,11 @@ export function Suppliers() {
   const [q, setQ] = useState(''); const [open, setOpen] = useState(false); const [view, setView] = useState<typeof suppliers[0] | null>(null)
   const [f, setF] = useState({ name: '', contact: '', email: '', phone: '' }); const [err, setErr] = useState('')
   const rows = suppliers.filter(s => (s.name + s.contact).toLowerCase().includes(q.toLowerCase()))
-  const submit = (e: FormEvent) => { e.preventDefault()
+  const submit = async (e: FormEvent) => { e.preventDefault()
     if (!f.name.trim() || !f.email.includes('@')) { setErr('Supplier name and a valid email are required.'); return }
-    addSupplier({ id: nextId('u'), ...f, balance: 0, orders: 0, since: '2026' }); showToast('Supplier added.'); setOpen(false) }
+    const ok = await addSupplier({ id: '', ...f, balance: 0, orders: 0, since: '' })
+    if (!ok) return
+    showToast('Supplier added.'); setOpen(false) }
   return (
     <div className="fade-up">
       <Head title="Suppliers" sub="Supplier directory, purchase history and amounts owed." action={<button className="grad-btn px-4 py-2 text-sm" onClick={() => setOpen(true)}><Plus size={16} /> Add supplier</button>} />
@@ -201,7 +209,7 @@ export function Suppliers() {
         <p className="text-sm" style={{ color: 'var(--muted)' }}>{view.contact} · {view.email} · {view.phone}</p>
         <h3 className="font-bold text-sm mt-4 mb-2">Purchase history</h3>
         {purchases.filter(p => p.supplier === view.name).length === 0 ? <p className="text-sm" style={{ color: 'var(--muted)' }}>No purchases recorded for this supplier yet.</p> :
-          purchases.filter(p => p.supplier === view.name).map(p => <div key={p.id} className="flex justify-between text-sm py-2" style={{ borderTop: '1px solid var(--line)' }}><span>{p.date} · {p.items} items</span><strong>{fmt(p.amount)}</strong></div>)}
+          purchases.filter(p => p.supplier === view.name).map(p => <div key={p.id} className="flex justify-between text-sm py-2" style={{ borderTop: '1px solid var(--line)' }}><span>{p.date} · {p.items} items</span><strong>{fmt(p.amount, business.currency)}</strong></div>)}
       </Modal>}
     </div>
   )

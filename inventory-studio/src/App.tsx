@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom'
 import { AppProvider } from './context/AppContext'
 import { useApp } from './context/app-context'
 import { AppLayout } from './layout/AppLayout'
@@ -7,12 +7,39 @@ import { Dashboard } from './pages/dashboard'
 import { Inventory, Products } from './pages/inventory'
 import { Sales, Purchases, Customers, Suppliers } from './pages/commerce'
 import { Accounting, Reports } from './pages/finance'
-import { Assistant } from './pages/assistant'
 import { Settings } from './pages/settings'
 
+function Loading() {
+  return <main className="flex min-h-[100svh] items-center justify-center px-6"><p className="text-sm font-bold" style={{ color: 'var(--muted)' }}>Loading your workspace…</p></main>
+}
+
 function Guard({ children }: { children: React.ReactNode }) {
-  const { signedIn } = useApp()
-  return signedIn ? <>{children}</> : <Navigate to="/login" replace />
+  const { signedIn, authReady, dataReady } = useApp()
+  if (!authReady) return <Loading />
+  if (!signedIn) return <Navigate to="/login" replace />
+  if (!dataReady) return <Loading />
+  return <>{children}</>
+}
+
+// /setup and /complete follow registration: allow signed-in users, or an
+// in-memory registration draft from Step 1 (never persisted to storage).
+function DraftGuard({ children }: { children: React.ReactNode }) {
+  const { signedIn, authReady, hasRegDraft } = useApp()
+  if (!authReady) return <Loading />
+  return (signedIn || hasRegDraft) ? <>{children}</> : <Navigate to="/register" replace />
+}
+
+function NotFound() {
+  return (
+    <main className="relative flex min-h-[100svh] items-center justify-center px-6 text-center">
+      <div>
+        <p className="text-sm font-bold" style={{ color: 'var(--muted)' }}>404</p>
+        <h1 className="text-2xl font-extrabold tracking-tight mt-1">Page not found</h1>
+        <p className="text-sm mt-2" style={{ color: 'var(--muted)' }}>This page doesn’t exist in your workspace.</p>
+        <div className="mt-6"><Link to="/" className="grad-btn px-6 py-2.5 text-sm">Go home</Link></div>
+      </div>
+    </main>
+  )
 }
 
 export default function App() {
@@ -25,8 +52,8 @@ export default function App() {
           <Route path="/register" element={<Register />} />
           <Route path="/login" element={<Login />} />
           <Route path="/forgot" element={<Forgot />} />
-          <Route path="/setup" element={<Setup />} />
-          <Route path="/complete" element={<Complete />} />
+          <Route path="/setup" element={<DraftGuard><Setup /></DraftGuard>} />
+          <Route path="/complete" element={<DraftGuard><Complete /></DraftGuard>} />
           <Route path="/app" element={<Guard><AppLayout /></Guard>}>
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<Dashboard />} />
@@ -38,10 +65,9 @@ export default function App() {
             <Route path="suppliers" element={<Suppliers />} />
             <Route path="accounting" element={<Accounting />} />
             <Route path="reports" element={<Reports />} />
-            <Route path="assistant" element={<Assistant />} />
             <Route path="settings" element={<Settings />} />
           </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
     </AppProvider>
