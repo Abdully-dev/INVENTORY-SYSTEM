@@ -1,5 +1,5 @@
 // oxlint-disable react/only-export-components -- shared hooks/helpers alongside components
-import { useState, type ReactNode, type InputHTMLAttributes } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type InputHTMLAttributes } from 'react'
 import { Eye, EyeOff, X, Search, PackageOpen, AlertTriangle } from 'lucide-react'
 import { APP_NAME } from '../config'
 
@@ -45,6 +45,14 @@ export function PasswordInput(props: PwProps) {
 }
 
 export function Modal({ title, onClose, children, danger }: { title: string; onClose: () => void; children: ReactNode; danger?: boolean }) {
+  const closeRef = useRef(onClose)
+  useEffect(() => { closeRef.current = onClose }, [onClose])
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null
+    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current() }
+    document.addEventListener('keydown', handler)
+    return () => { document.removeEventListener('keydown', handler); try { prev?.focus?.() } catch { /* element gone */ } }
+  }, [])
   return (
     <div className="modal-back" onClick={onClose} role="dialog" aria-modal="true" aria-label={title}>
       <div className="modal fade-up" onClick={e => e.stopPropagation()}>
@@ -77,15 +85,15 @@ export function SearchBox({ value, onChange, placeholder }: { value: string; onC
   )
 }
 
-export function LineChart({ data, labels, height = 170, color = '#8B5CF6', color2 = '#F59E0B' }: { data: number[]; labels: string[]; height?: number; color?: string; color2?: string }) {
-  const w = 560, h = height, pad = 34, max = Math.max(...data) * 1.15
+export function LineChart({ data, labels, height = 170, color = '#8B5CF6', color2 = '#F59E0B', prev }: { data: number[]; labels: string[]; height?: number; color?: string; color2?: string; prev?: number[] }) {
+  const w = 560, h = height, pad = 34, max = Math.max(...data, ...(prev ?? []), 0) * 1.15
   const pts = data.map((v, i) => [pad + i * (w - pad * 2) / (data.length - 1), h - 22 - (v / max) * (h - 55)])
-  const pts2 = data.map((v, i) => [pad + i * (w - pad * 2) / (data.length - 1), h - 22 - (v * 0.62 / max) * (h - 55)])
+  const pts2 = (prev ?? []).map((v, i) => [pad + i * (w - pad * 2) / (data.length - 1), h - 22 - (v / max) * (h - 55)])
   const path = (p: number[][]) => p.map((q, i) => `${i ? 'L' : 'M'}${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(' ')
   return (
     <svg viewBox={`0 0 ${w} ${h}`} className="w-full" role="img" aria-label="Sales trend chart">
       {[0.25, 0.5, 0.75, 1].map(f => <line key={f} x1={pad} x2={w - pad} y1={h - 22 - f * (h - 55)} y2={h - 22 - f * (h - 55)} stroke="var(--line)" strokeDasharray="3 4" />)}
-      <path d={path(pts2)} fill="none" stroke={color2} strokeWidth="2.2" strokeLinejoin="round" />
+      {pts2.length > 1 && <path d={path(pts2)} fill="none" stroke={color2} strokeWidth="2.2" strokeLinejoin="round" />}
       <path d={`${path(pts)} L${pts[pts.length - 1][0]},${h - 22} L${pts[0][0]},${h - 22} Z`} fill={color} opacity="0.12" />
       <path d={path(pts)} fill="none" stroke={color} strokeWidth="2.6" strokeLinejoin="round" />
       {pts.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r="3.6" fill={color} stroke="var(--surface)" strokeWidth="1.6" />)}
