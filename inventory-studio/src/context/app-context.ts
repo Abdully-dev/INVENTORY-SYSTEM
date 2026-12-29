@@ -8,11 +8,10 @@ export interface AppState {
   products: Product[]; sales: Sale[]; purchases: Purchase[]; customers: Customer[]; suppliers: Supplier[]; txs: Tx[]
   locations: StockLocation[]
   signedIn: boolean; authReady: boolean; dataReady: boolean
-  organizationId: string
   hasRegDraft: boolean
   startRegistration: (fullName: string, email: string, password: string) => void
   register: (b: Business) => Promise<boolean>
-  login: (organizationId: string, email: string, password: string) => Promise<boolean>
+  login: (identifier: string, password: string) => Promise<boolean>
   setBusiness: (b: Business) => Promise<boolean>; setRole: (r: string) => void
   addProduct: (p: Product) => Promise<boolean>; updateProduct: (p: Product) => Promise<boolean>; deleteProduct: (id: string) => Promise<boolean>
   addSale: (s: Sale, productId?: string, qty?: number) => Promise<boolean>
