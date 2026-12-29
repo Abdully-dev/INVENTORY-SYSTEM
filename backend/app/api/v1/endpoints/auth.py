@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Response
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import CurrentUser, get_current_user
@@ -52,11 +52,20 @@ def register(payload: RegisterIn, response: Response, db: Session = Depends(get_
 
 @router.post("/login", response_model=AuthOut)
 def login(payload: LoginIn, response: Response, db: Session = Depends(get_db)):
-    user = db.scalar(select(User).where(User.organization_id == payload.organization_id, User.email == payload.email.lower()))
-    # Same response for unknown email and wrong password.
-    valid = verify_password(payload.password, user.password_hash if user else _DUMMY_PASSWORD_HASH)
-    if not user or not valid or not user.is_active:
-        raise HTTPException(401, "Invalid email or password")
+    identifier = payload.identifier.strip().lower()
+    candidates = db.scalars(select(User).where(
+        User.is_active.is_(True),
+        or_(func.lower(User.email) == identifier, func.lower(User.full_name) == identifier),
+    )).all()
+    # Match by the supplied credentials without exposing organization IDs. If
+    # duplicate names exist, the password must identify exactly one account.
+    if not candidates:
+        verify_password(payload.password, _DUMMY_PASSWORD_HASH)
+        raise HTTPException(401, "Invalid email, username, or password")
+    matches = [user for user in candidates if verify_password(payload.password, user.password_hash)]
+    if len(matches) != 1:
+        raise HTTPException(401, "Invalid email, username, or password")
+    user = matches[0]
     record_audit(db, user.organization_id, user.id, "auth.login", "user", user.id)
     return issue_tokens(response, db, user)
 
