@@ -20,8 +20,7 @@ class RegisterIn(BaseModel):
 
 
 class LoginIn(BaseModel):
-    organization_id: UUID
-    email: EmailStr = Field(max_length=254)
+    identifier: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=254)]
     password: str = Field(min_length=1, max_length=128)
 
 
