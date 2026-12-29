@@ -5,17 +5,12 @@ import { LayoutDashboard, Boxes, Package, ShoppingCart, ShoppingBag, Users, Truc
 import { Logo } from '../components/ui'
 import { useApp } from '../context/app-context'
 
-const NAV = [
-  { to: '/app/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/app/inventory', label: 'Inventory', icon: Boxes },
-  { to: '/app/products', label: 'Products', icon: Package },
-  { to: '/app/sales', label: 'Sales', icon: ShoppingCart },
-  { to: '/app/purchases', label: 'Purchases', icon: ShoppingBag },
-  { to: '/app/customers', label: 'Customers', icon: Users },
-  { to: '/app/suppliers', label: 'Suppliers', icon: Truck },
-  { to: '/app/accounting', label: 'Accounting', icon: Calculator },
-  { to: '/app/reports', label: 'Reports', icon: BarChart3 },
-  { to: '/app/settings', label: 'Settings', icon: Settings },
+const NAV_GROUPS = [
+  { label: 'OVERVIEW', items: [{ to: '/app/dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
+  { label: 'INVENTORY', items: [{ to: '/app/inventory', label: 'Inventory', icon: Boxes }, { to: '/app/products', label: 'Products', icon: Package }] },
+  { label: 'OPERATIONS', items: [{ to: '/app/sales', label: 'Sales', icon: ShoppingCart }, { to: '/app/purchases', label: 'Purchases', icon: ShoppingBag }] },
+  { label: 'DIRECTORY', items: [{ to: '/app/customers', label: 'Customers', icon: Users }, { to: '/app/suppliers', label: 'Suppliers', icon: Truck }] },
+  { label: 'INSIGHTS', items: [{ to: '/app/accounting', label: 'Accounting', icon: Calculator }, { to: '/app/reports', label: 'Reports', icon: BarChart3 }, { to: '/app/settings', label: 'Settings', icon: Settings }] },
 ]
 export const initials = (n: string) => (typeof n === 'string' ? n : '').split(' ').filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '?'
 
@@ -36,12 +31,13 @@ export function AppLayout() {
         {collapsed ? <span style={{ width: 28, height: 28, borderRadius: '50%', background: 'radial-gradient(circle at 32% 28%,#FFD9A0,#FB923C 45%,#F0516B)', display: 'inline-block' }} /> : <Logo size={26} light />}
       </div>
       <nav className="flex-1 overflow-y-auto mt-3" aria-label="Main">
-        {NAV.map(n => (
-          <NavLink key={n.to} to={n.to} onClick={() => setMobileOpen(false)} title={collapsed ? n.label : undefined}
+        {NAV_GROUPS.map(group => <div className="nav-group" key={group.label}>
+          {!collapsed && <p className="nav-group-label">{group.label}</p>}
+          {group.items.map(n => <NavLink key={n.to} to={n.to} onClick={() => setMobileOpen(false)} title={collapsed ? n.label : undefined}
             className={({ isActive }) => 'nav-item ' + (isActive ? 'active' : '')} style={collapsed ? { justifyContent: 'center' } : undefined}>
-            <n.icon size={18} style={{ flex: 'none' }} />{!collapsed && n.label}
-          </NavLink>
-        ))}
+            <n.icon size={16} style={{ flex: 'none' }} />{!collapsed && n.label}
+          </NavLink>)}
+        </div>)}
       </nav>
       {!collapsed && (
         <div className="rounded-xl p-3 mt-2" style={{ background: 'var(--sidebar-hover)', border: '1px solid var(--sidebar-line)' }}>
@@ -59,12 +55,12 @@ export function AppLayout() {
   )
 
   return (
-    <div className="flex min-h-screen" style={{ background: 'var(--bg)' }}>
-      <aside className="hidden lg:block sticky top-0 h-screen flex-none transition-all" style={{ width: collapsed ? 68 : 228, background: 'linear-gradient(180deg,var(--sidebar),var(--sidebar2))', borderRight: '1px solid var(--sidebar-line)' }}>{Sidebar}</aside>
+    <div className="app-frame flex min-h-screen" style={{ background: 'var(--bg)' }}>
+      <aside className="app-sidebar hidden lg:block h-full flex-none transition-all" style={{ width: collapsed ? 68 : 184, background: 'linear-gradient(180deg,var(--sidebar),var(--sidebar2))', borderRight: '1px solid var(--sidebar-line)' }}>{Sidebar}</aside>
       {mobileOpen && <div className="fixed inset-0 z-[90] lg:hidden"><div className="absolute inset-0" style={{ background: 'rgba(4,7,9,.65)' }} onClick={() => setMobileOpen(false)} /><aside className="absolute left-0 top-0 h-full w-[240px]" style={{ background: 'linear-gradient(180deg,var(--sidebar),var(--sidebar2))', borderRight: '1px solid var(--sidebar-line)' }}><button onClick={() => setMobileOpen(false)} aria-label="Close navigation" className="absolute top-3 right-3 p-1.5 rounded-lg z-10" style={{ background: 'none', border: 0, color: 'var(--sidebar-text)' }}><X size={18} /></button>{Sidebar}</aside></div>}
 
-      <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-[60] flex items-center gap-3 px-4 py-3" style={{ background: 'color-mix(in srgb, var(--surface) 88%, transparent)', backdropFilter: 'blur(10px)', borderBottom: '1px solid var(--line)' }}>
+      <div className="app-workspace flex-1 min-w-0 flex flex-col">
+        <header className="app-toolbar sticky top-0 z-[60] flex items-center gap-3 px-4 py-3" style={{ background: 'color-mix(in srgb, var(--surface) 88%, transparent)', backdropFilter: 'blur(10px)', borderBottom: '1px solid var(--line)' }}>
           <button className="lg:hidden p-1.5" onClick={() => setMobileOpen(true)} aria-label="Open navigation" style={{ background: 'none', border: 0, color: 'var(--ink)' }}><Menu size={20} /></button>
           <button className="hidden lg:block p-1.5" onClick={() => setCollapsed(c => !c)} aria-label="Collapse sidebar" style={{ background: 'none', border: 0, color: 'var(--muted)' }}><Menu size={18} /></button>
           <div className="relative flex-1 max-w-md hidden sm:block">
@@ -96,7 +92,7 @@ export function AppLayout() {
             </div>}
           </div>
         </header>
-        <main className="flex-1 p-4 md:p-6 max-w-[1400px] w-full mx-auto"><Outlet /></main>
+        <main className="app-content flex-1 p-4 md:p-5 max-w-[1400px] w-full mx-auto"><Outlet /></main>
         <footer className="px-6 pb-5 text-[11px]" style={{ color: 'var(--muted)' }}>Inventory Studio · Connected to the FastAPI + SQL Server backend</footer>
       </div>
     </div>

@@ -1,16 +1,15 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { TrendingUp, ShoppingBag, Boxes, PiggyBank, AlertTriangle, ArrowRight, CalendarDays } from 'lucide-react'
+import { ArrowRight, Boxes, CalendarDays, CircleDollarSign, Package, PackageCheck, ShoppingBag, TrendingUp, TriangleAlert } from 'lucide-react'
 import { useApp } from '../context/app-context'
 import { fmt, stockStatus } from '../lib/data'
-import { LineChart, deltaBadge } from '../components/ui'
 import { DATA_NOTE } from '../config'
 
 const ranges = ['Last 7 days', 'Last 30 days', 'Last 40 days', 'This month', 'All time'] as const
-
 const DAY = 86400000
 const isoDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const pct = (cur: number, prev: number) => prev > 0 ? `${cur >= prev ? '+' : ''}${(((cur - prev) / prev) * 100).toFixed(1)}%` : '—'
+const chartColors = ['#5269E8', '#53B9DC', '#4BD1B4', '#8A77EE', '#F0B85C', '#E888A6']
 
 export function Dashboard() {
   const { products, sales, purchases, business } = useApp()
@@ -23,89 +22,87 @@ export function Dashboard() {
     const start = today0 - startOffset * DAY
     return t >= start && t < start + length * DAY
   }
-  const sumWin = (rows: { date: string; amount: number }[], startOffset: number, length: number) =>
-    rows.reduce((a, r) => a + (inWin(r.date, startOffset, length) ? r.amount : 0), 0)
+  const sumWin = (rows: { date: string; amount: number }[], startOffset: number, length: number) => rows.reduce((a, r) => a + (inWin(r.date, startOffset, length) ? r.amount : 0), 0)
   const totSales = periodDays === Infinity ? sales.reduce((a, s) => a + s.amount, 0) : sumWin(sales, periodDays - 1, periodDays)
   const prevSales = periodDays === Infinity ? 0 : sumWin(sales, periodDays * 2 - 1, periodDays)
   const totPurch = periodDays === Infinity ? purchases.reduce((a, p) => a + p.amount, 0) : sumWin(purchases, periodDays - 1, periodDays)
-  const prevPurch = periodDays === Infinity ? 0 : sumWin(purchases, periodDays * 2 - 1, periodDays)
-  // Indicative: ~42% gross margin on sales, less ~19% operating costs.
-  const profit = totSales * 0.42 - totSales * 0.19
-  const prevProfit = prevSales * 0.42 - prevSales * 0.19
   const stockVal = products.reduce((a, p) => a + p.qty * p.cost, 0)
+  const units = products.reduce((a, p) => a + p.qty, 0)
   const low = products.filter(p => p.qty <= p.threshold)
-  const cards = [
-    { label: 'Total sales', value: fmt(totSales, business.currency), d: pct(totSales, prevSales), icon: TrendingUp, bg: 'var(--tile-violet-bg)', fg: 'var(--tile-violet-fg)' },
-    { label: 'Total purchases', value: fmt(totPurch, business.currency), d: pct(totPurch, prevPurch), icon: ShoppingBag, bg: 'var(--tile-orange-bg)', fg: 'var(--tile-orange-fg)' },
-    { label: 'Total stock value', value: fmt(stockVal, business.currency), d: 'current', icon: Boxes, bg: 'var(--tile-coral-bg)', fg: 'var(--tile-coral-fg)' },
-    { label: 'Profit (est.)', value: fmt(profit, business.currency), d: pct(profit, prevProfit), icon: PiggyBank, bg: 'var(--tile-green-bg)', fg: 'var(--tile-green-fg)' },
-  ]
-  const recent = useMemo(() => [...sales].slice(0, 5), [sales])
-  const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+  const out = products.filter(p => p.qty === 0)
+  const healthy = products.filter(p => p.qty > p.threshold)
+  const categories = useMemo(() => {
+    const groups = new Map<string, number>()
+    products.forEach(p => groups.set(p.category || 'Uncategorized', (groups.get(p.category || 'Uncategorized') || 0) + p.qty * p.cost))
+    return [...groups.entries()].sort((a, b) => b[1] - a[1])
+  }, [products])
+  const categoryTotal = categories.reduce((sum, [, amount]) => sum + amount, 0)
+  const donutStops = categories.length ? categories.reduce<{ angle: number; stops: string[] }>((acc, [, amount], i) => {
+    const end = acc.angle + (categoryTotal ? amount / categoryTotal * 360 : 0)
+    return { angle: end, stops: [...acc.stops, `${chartColors[i % chartColors.length]} ${acc.angle}deg ${end}deg`] }
+  }, { angle: 0, stops: [] }).stops.join(', ') : '#DCE7F5 0deg 360deg'
+  const recent = useMemo(() => [...sales].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4), [sales])
+  const lowRows = [...low].sort((a, b) => (a.qty - a.threshold) - (b.qty - b.threshold)).slice(0, 5)
   const last7 = Array.from({ length: 7 }, (_, i) => { const d = new Date(now.getTime() - (6 - i) * DAY); return isoDay(d) })
   const chartData = last7.map(day => sales.filter(s => s.date === day).reduce((a, s) => a + s.amount, 0))
-  const chartPrev = last7.map((_, i) => { const d = new Date(now.getTime() - (13 - i) * DAY); const day = isoDay(d); return sales.filter(s => s.date === day).reduce((a, s) => a + s.amount, 0) })
-  const chartLabels = last7.map(day => dayLabels[new Date(day + 'T00:00:00').getDay()])
-  const activity = [
-    ...sales.slice(0, 2).map(s => ({ title: `Sale ${s.reference ?? ''} recorded`.trim(), meta: `${fmt(s.amount, business.currency)} · ${s.customer} · ${s.date}` })),
-    ...purchases.slice(0, 1).map(p => ({ title: `Purchase ${p.reference ?? ''} recorded`.trim(), meta: `${fmt(p.amount, business.currency)} · ${p.supplier} · ${p.date}` })),
-    ...low.slice(0, 1).map(p => ({ title: `Low stock: ${p.name}`, meta: `${p.qty} remaining · threshold ${p.threshold}` })),
-  ].slice(0, 4)
-  return (
-    <div className="fade-up">
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-5">
-        <div><h1 className="text-2xl font-extrabold tracking-tight">Dashboard</h1><p className="text-sm" style={{ color: 'var(--muted)' }}>Here’s what’s happening with <strong>{business.name}</strong> today.</p></div>
-        <label className="flex items-center gap-2 text-sm"><CalendarDays size={15} style={{ color: 'var(--muted)' }} />
-          <span className="sr-only">Date range</span>
-          <select value={range} onChange={e => setRange(e.target.value)} className="input" style={{ width: 160, padding: '.45rem 1.8rem .45rem .7rem' }}>{ranges.map(r => <option key={r}>{r}</option>)}</select>
-        </label>
-      </div>
-      <p className="text-[11px] mb-4 font-semibold" style={{ color: 'var(--muted)' }}>{DATA_NOTE}</p>
+  const maxChart = Math.max(...chartData, 1)
+  const points = chartData.map((v, i) => `${i * 100 / Math.max(chartData.length - 1, 1)},${88 - v / maxChart * 70}`).join(' ')
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+  const cards = [
+    { label: 'Stock value', value: fmt(stockVal, business.currency), meta: 'At cost price', icon: CircleDollarSign, color: '#536CE8' },
+    { label: 'Products', value: String(products.length), meta: 'In your catalogue', icon: Package, color: '#38A9CF' },
+    { label: 'Units in stock', value: units.toLocaleString(), meta: 'Across all products', icon: Boxes, color: '#31B99C' },
+    { label: 'Low stock', value: String(low.length), meta: 'At reorder threshold', icon: TriangleAlert, color: '#E5A947' },
+    { label: 'Out of stock', value: String(out.length), meta: 'Need replenishment', icon: PackageCheck, color: '#E27A93' },
+    { label: 'Sales', value: fmt(totSales, business.currency), meta: `${pct(totSales, prevSales)} vs prior period`, icon: TrendingUp, color: '#7865E9' },
+  ]
+  const stockPercent = products.length ? Math.round(healthy.length / products.length * 100) : 0
 
-      <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-4">
-        {cards.map(c => (
-          <div key={c.label} className="surface p-4 flex items-start justify-between">
-            <div><p className="text-[12px] font-semibold" style={{ color: 'var(--muted)' }}>{c.label}</p>
-              <p className="text-lg font-extrabold mt-1">{c.value}</p><p className="mt-1 flex items-center gap-2"><span className="text-[11px] font-bold" style={{ color: 'var(--ok)' }}>{c.d}</span><span className="text-[11px]" style={{ color: 'var(--muted)' }}>vs prev. period</span></p></div>
-            <span className="w-10 h-10 rounded-xl grid place-items-center" style={{ background: c.bg, color: c.fg }}><c.icon size={19} /></span>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-4">
-        <section className="surface p-5 lg:col-span-2">
-          <div className="flex items-center justify-between mb-2"><h2 className="font-bold">Sales overview</h2>
-            <div className="flex gap-3 text-[11px]" style={{ color: 'var(--muted)' }}><span><span style={{ color: 'var(--violet)' }}>■</span> This period</span><span><span style={{ color: 'var(--orange)' }}>■</span> Previous</span></div></div>
-          <LineChart data={chartData} prev={chartPrev} labels={chartLabels} />
-        </section>
-        <section className="surface p-5">
-          <div className="flex justify-between items-center mb-3"><h2 className="font-bold">Recent activity</h2><Link to="/app/sales" className="text-xs font-bold" style={{ color: 'var(--violet)' }}>View all →</Link></div>
-          {activity.length === 0 && <p className="text-sm py-3" style={{ color: 'var(--muted)' }}>No activity yet — record a sale or purchase to see it here.</p>}
-          {activity.map((a, i) => (
-            <div key={i} className="flex gap-3 py-2.5" style={{ borderTop: i ? '1px solid var(--line)' : undefined }}>
-              <span className="w-8 h-8 rounded-lg grid place-items-center flex-none text-[13px]" style={{ background: 'var(--surface2)' }}>{['🧾', '⚠', '📦', '💳'][i]}</span>
-              <div><p className="text-[13px] font-semibold leading-snug">{a.title}</p><p className="text-[11px]" style={{ color: 'var(--muted)' }}>{a.meta}</p></div>
-            </div>
-          ))}
-        </section>
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-4 mt-4">
-        <section className="surface p-5 lg:col-span-2 scroll-x">
-          <div className="flex justify-between items-center"><h2 className="font-bold">Recent transactions</h2><Link to="/app/sales" className="text-xs font-bold inline-flex items-center gap-1" style={{ color: 'var(--violet)' }}>Open sales <ArrowRight size={13} /></Link></div>
-          <table className="mt-2"><thead><tr><th>Date</th><th>Customer</th><th>Items</th><th>Amount</th><th>Status</th></tr></thead>
-            <tbody>{recent.map(s => <tr key={s.id}><td>{s.date}</td><td className="font-semibold">{s.customer}</td><td>{s.items}</td><td className="font-bold">{fmt(s.amount, business.currency)}</td><td><span className={'badge ' + (s.status === 'Paid' ? 'badge-ok' : s.status === 'Pending' ? 'badge-warn' : 'badge-info')}>{s.status}</span></td></tr>)}</tbody></table>
-        </section>
-        <section className="surface p-5">
-          <h2 className="font-bold flex items-center gap-2"><AlertTriangle size={17} style={{ color: 'var(--warn)' }} /> Low-stock alerts</h2>
-          {low.length === 0 ? <p className="text-sm mt-3" style={{ color: 'var(--muted)' }}>All products are above their reorder thresholds.</p> :
-            low.map(p => <div key={p.id} className="flex justify-between items-center py-2.5 gap-2" style={{ borderTop: '1px solid var(--line)' }}>
-              <div className="min-w-0"><p className="text-[13px] font-semibold truncate">{p.name}</p><p className="text-[11px]" style={{ color: 'var(--muted)' }}>Threshold {p.threshold} {p.unit}</p></div>
-              <span className={'badge ' + (p.qty === 0 ? 'badge-bad' : 'badge-warn')}>{p.qty} {stockStatus(p).toLowerCase()}</span></div>)}
-          <Link to="/app/purchases" className="btn-ghost w-full py-2 text-[13px] mt-3">View purchases</Link>
-        </section>
-      </div>
-      <div className="mt-4">{deltaBadge('Figures calculated from backend records. Profit is an estimate.')}</div>
+  return <div className="dashboard-page fade-up">
+    <div className="dash-heading">
+      <div><p className="eyebrow">BUSINESS OVERVIEW</p><h1>Inventory dashboard</h1><p>Live stock and trading activity for <strong>{business.name}</strong>.</p></div>
+      <label className="dash-range"><CalendarDays size={15} /><span className="sr-only">Date range</span><select value={range} onChange={e => setRange(e.target.value)} className="input">{ranges.map(r => <option key={r}>{r}</option>)}</select></label>
     </div>
-  )
+    <p className="dash-note">{DATA_NOTE}</p>
+
+    <div className="dash-kpis">{cards.map(c => <article className="dash-kpi surface" key={c.label}>
+      <div><p>{c.label}</p><strong>{c.value}</strong><small>{c.meta}</small></div><span style={{ color: c.color, background: `${c.color}16` }}><c.icon size={17} /></span>
+    </article>)}</div>
+
+    <div className="dash-grid dash-grid-main">
+      <section className="dash-panel surface dash-category">
+        <div className="dash-panel-head"><div><h2>Inventory by category</h2><p>Stock value at cost</p></div><Link to="/app/products" aria-label="Open products"><ArrowRight size={16} /></Link></div>
+        <div className="dash-donut-row"><div className="dash-donut" style={{ background: `conic-gradient(${donutStops})` }}><div><strong>{fmt(categoryTotal, business.currency)}</strong><small>Total value</small></div></div>
+          <div className="dash-legend">{categories.length ? categories.slice(0, 5).map(([name, amount], i) => <div key={name}><i style={{ background: chartColors[i % chartColors.length] }} /><span>{name}</span><b>{categoryTotal ? Math.round(amount / categoryTotal * 100) : 0}%</b></div>) : <p>No product categories yet.</p>}</div></div>
+      </section>
+
+      <section className="dash-panel surface dash-sales-chart">
+        <div className="dash-panel-head"><div><h2>Sales movement</h2><p>Daily recorded sales · last 7 days</p></div><Link to="/app/reports" aria-label="Open reports"><ArrowRight size={16} /></Link></div>
+        {sales.length ? <div className="dash-chart-wrap"><div className="dash-chart-value">{fmt(chartData.reduce((a, v) => a + v, 0), business.currency)}<span> this week</span></div><svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img" aria-label="Daily sales movement for the last seven days"><defs><linearGradient id="sales-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#4C78EE" stopOpacity=".28"/><stop offset="1" stopColor="#4C78EE" stopOpacity="0"/></linearGradient></defs><path d={`M 0 100 L ${points} L 100 100 Z`} fill="url(#sales-fill)"/><polyline points={points} fill="none" stroke="#4C78EE" strokeWidth="2.2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round"/>{chartData.map((v, i) => <circle key={i} cx={i * 100 / Math.max(chartData.length - 1, 1)} cy={88 - v / maxChart * 70} r="1.4" fill="#fff" stroke="#4C78EE" strokeWidth="1" vectorEffect="non-scaling-stroke" />)}</svg><div className="dash-chart-days">{last7.map(day => <span key={day}>{days[new Date(`${day}T00:00:00`).getDay()]}</span>)}</div></div> : <div className="dash-empty-chart">Sales will appear here when recorded.</div>}
+      </section>
+
+      <section className="dash-panel surface dash-health">
+        <div className="dash-panel-head"><div><h2>Stock health</h2><p>Products above threshold</p></div><Link to="/app/inventory" aria-label="Open inventory"><ArrowRight size={16} /></Link></div>
+        <div className="dash-health-ring" style={{ '--health': `${stockPercent}%` } as React.CSSProperties}><div><strong>{stockPercent}%</strong><small>Healthy</small></div></div>
+        <div className="dash-health-list"><span><i className="healthy-dot"/>Healthy <b>{healthy.length}</b></span><span><i className="low-dot"/>Low stock <b>{low.length}</b></span><span><i className="out-dot"/>Out of stock <b>{out.length}</b></span></div>
+      </section>
+    </div>
+
+    <div className="dash-grid dash-grid-lower">
+      <section className="dash-panel surface dash-category-list"><div className="dash-panel-head"><div><h2>Category breakdown</h2><p>Current inventory value</p></div></div>
+        {categories.length ? categories.slice(0, 5).map(([name, amount], i) => <div className="dash-progress-row" key={name}><div><span>{name}</span><b>{fmt(amount, business.currency)}</b></div><div><i style={{ width: `${categoryTotal ? Math.max(3, amount / categoryTotal * 100) : 0}%`, background: chartColors[i % chartColors.length] }} /></div></div>) : <p className="dash-empty">Add products to see category value.</p>}
+      </section>
+      <section className="dash-panel surface dash-flow"><div className="dash-panel-head"><div><h2>Stock flow</h2><p>Recorded in selected period</p></div></div>
+        <div className="dash-flow-stats"><div><span className="flow-icon sales-icon"><TrendingUp size={16}/></span><small>Sales</small><strong>{fmt(totSales, business.currency)}</strong><em>{sales.length} records</em></div><div><span className="flow-icon purchases-icon"><ShoppingBag size={16}/></span><small>Purchases</small><strong>{fmt(totPurch, business.currency)}</strong><em>{purchases.length} records</em></div></div>
+        <Link className="dash-text-link" to="/app/reports">View reports <ArrowRight size={13}/></Link>
+      </section>
+      <section className="dash-panel surface dash-activity"><div className="dash-panel-head"><div><h2>Recent activity</h2><p>Latest sales recorded</p></div><Link to="/app/sales" aria-label="Open sales"><ArrowRight size={16}/></Link></div>
+        {recent.length ? recent.map(s => <div className="dash-activity-row" key={s.id}><span className="activity-mark"><CircleDollarSign size={15}/></span><div><b>{s.customer}</b><small>{s.date} · {s.items} item{s.items === 1 ? '' : 's'}</small></div><strong>{fmt(s.amount, business.currency)}</strong></div>) : <p className="dash-empty">No sales have been recorded yet.</p>}
+      </section>
+    </div>
+
+    <section className="dash-panel surface dash-risk"><div className="dash-panel-head"><div><h2>Accounts at risk</h2><p>Products at or below their reorder threshold</p></div><Link className="dash-text-link" to="/app/inventory">View inventory <ArrowRight size={13}/></Link></div>
+      {lowRows.length ? <div className="scroll-x"><table><thead><tr><th>Product</th><th>SKU</th><th>Stock level</th><th>Threshold</th><th>Stock status</th><th>Unit value</th></tr></thead><tbody>{lowRows.map(p => <tr key={p.id}><td className="font-semibold">{p.name}</td><td>{p.sku}</td><td><div className="risk-meter"><i style={{ width: `${p.threshold > 0 ? Math.min(100, p.qty / p.threshold * 100) : 0}%`, background: p.qty === 0 ? '#E57B91' : '#E7AE4D' }}/></div>{p.qty} {p.unit}</td><td>{p.threshold} {p.unit}</td><td><span className={`badge ${p.qty === 0 ? 'badge-bad' : 'badge-warn'}`}>{stockStatus(p)}</span></td><td>{fmt(p.cost, business.currency)}</td></tr>)}</tbody></table></div> : <p className="dash-empty dash-risk-empty">All products are above their reorder thresholds.</p>}
+    </section>
+  </div>
 }

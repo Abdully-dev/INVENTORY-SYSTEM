@@ -4,16 +4,12 @@ import { AppCtx, type AppState, type Theme } from './app-context'
 import { api, ApiError, refreshSession, setAccessToken } from '../lib/api'
 
 // All business data comes from the backend API. The browser stores only the
-// non-sensitive theme preference and the organization ID (a workspace
-// identifier the user must present at login, returned by the backend at
-// registration). Access tokens live in memory in lib/api; passwords are
-// never persisted anywhere in the browser.
+// non-sensitive theme preference. Access tokens live in memory in lib/api;
+// passwords are never persisted anywhere in the browser.
 
 const dec = (v: unknown): number => { const n = parseFloat(String(v ?? '0')); return Number.isFinite(n) ? n : 0 }
 const isoDate = (v: unknown): string => (typeof v === 'string' ? v.slice(0, 10) : '')
 const mapRole = (r: string): string => r === 'admin' ? 'Owner' : r === 'manager' ? 'Inventory manager' : r === 'cashier' ? 'Employee' : r
-const ORG_KEY = 'is:orgId'
-
 const loadTheme = (): Theme => { try { return localStorage.getItem('is:theme') === 'dark' ? 'dark' : 'light' } catch { return 'light' } }
 
 export function AppProvider({ children }: { children: ReactNode }) {
@@ -21,7 +17,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [userName, setUserName] = useState('')
   const [email, setEmail] = useState('')
   const [role, setRoleState] = useState('Employee')
-  const [organizationId, setOrganizationId] = useState(() => { try { return localStorage.getItem(ORG_KEY) || '' } catch { return '' } })
   const [business, setBusinessState] = useState<Business>({ name: '', type: '', country: '', currency: '' })
   const [products, setProducts] = useState<Product[]>([])
   const [sales, setSales] = useState<Sale[]>([])
@@ -167,10 +162,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setUserName(user.full_name ?? '')
     setEmail(user.email ?? '')
     setRoleState(mapRole(user.role ?? ''))
-    if (user.organization_id) {
-      setOrganizationId(user.organization_id)
-      try { localStorage.setItem(ORG_KEY, user.organization_id) } catch { /* ignore */ }
-    }
     setSignedIn(true)
     setDataReady(false)
     try { await loadAll() } catch (e) { showToast(e instanceof ApiError ? e.message : 'Signed in, but workspace data could not be loaded.') }
@@ -214,9 +205,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch (e) { return fail(e, 'Registration failed. Please try again.') }
   }
 
-  const login = async (orgId: string, em: string, password: string): Promise<boolean> => {
+  const login = async (identifier: string, password: string): Promise<boolean> => {
     try {
-      const data = await api.post('/api/v1/auth/login', { organization_id: orgId.trim(), email: em.trim(), password })
+      const data = await api.post('/api/v1/auth/login', { identifier: identifier.trim(), password })
       setAccessToken(data.access_token)
       await enterWorkspace(data.user)
       return true
@@ -362,13 +353,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     theme, toggleTheme: () => setTheme(t => t === 'light' ? 'dark' : 'light'),
     userName, email, business, role,
     products, sales, purchases, customers, suppliers, txs, locations,
-    signedIn, authReady, dataReady, organizationId, hasRegDraft,
+    signedIn, authReady, dataReady, hasRegDraft,
     startRegistration, register, login,
     setBusiness, setRole: setRoleState,
     addProduct, updateProduct, deleteProduct, addSale, updateSale, addPurchase, addCustomer, addSupplier,
     signOut, toast, showToast,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [theme, userName, email, business, role, products, sales, purchases, customers, suppliers, txs, locations, signedIn, authReady, dataReady, organizationId, hasRegDraft, toast])
+  }), [theme, userName, email, business, role, products, sales, purchases, customers, suppliers, txs, locations, signedIn, authReady, dataReady, hasRegDraft, toast])
 
   return <AppCtx.Provider value={value}>{children}
     {toast && <div role="status" className="toast">{toast}</div>}

@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 850" width="1200" height="850" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <!-- 1. Sunlit Pale Aqua (Top-Left) to Deep Oceanic Sapphire (Bottom-Right) -->
+    <linearGradient id="seaBackdrop" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d2f1f8"/>
+      <stop offset="28%" stop-color="#76c5e0"/>
+      <stop offset="65%" stop-color="#3272b4"/>
+      <stop offset="100%" stop-color="#193d7e"/>
+    </linearGradient>
+
+    <!-- 2. Diagonal Underwater Sunbeams from Top-Left -->
+    <linearGradient id="sunShaft" x1="0%" y1="0%" x2="75%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity=".65"/>
+      <stop offset="45%" stop-color="#e0f7fa" stop-opacity=".2"/>
+      <stop offset="100%" stop-color="#76c5e0" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- 3. Upper Sweeping Glass Wave Gradient (Bottom-Left up to Top-Right) -->
+    <linearGradient id="upperWaveFill" x1="0%" y1="85%" x2="100%" y2="10%">
+      <stop offset="0%" stop-color="#a5f3fc" stop-opacity=".42"/>
+      <stop offset="35%" stop-color="#ffffff" stop-opacity=".28"/>
+      <stop offset="65%" stop-color="#38bdf8" stop-opacity=".34"/>
+      <stop offset="100%" stop-color="#1e40af" stop-opacity=".22"/>
+    </linearGradient>
+
+    <!-- 4. Lower Intersecting Liquid Fold (With Indigo-Violet Tint on Right) -->
+    <linearGradient id="lowerWaveFill" x1="0%" y1="70%" x2="100%" y2="45%">
+      <stop offset="0%" stop-color="#67e8f9" stop-opacity=".48"/>
+      <stop offset="40%" stop-color="#bae6fd" stop-opacity=".26"/>
+      <stop offset="72%" stop-color="#818cf8" stop-opacity=".35"/>
+      <stop offset="100%" stop-color="#312e81" stop-opacity=".28"/>
+    </linearGradient>
+
+    <!-- 5. Glossy Specular Glass Rim -->
+    <linearGradient id="glassCrest" x1="0%" y1="50%" x2="100%" y2="20%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity=".85"/>
+      <stop offset="45%" stop-color="#e0f2fe" stop-opacity=".95"/>
+      <stop offset="78%" stop-color="#c7d2fe" stop-opacity=".65"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity=".2"/>
+    </linearGradient>
+
+    <!-- 6. Cellular Water Caustics Pattern (Mimics the Hexagonal Light Web in Your Image) -->
+    <pattern id="cellularCaustics" width="220" height="220" patternUnits="userSpaceOnUse" patternTransform="rotate(-14)">
+      <path d="M0 40 Q55 15 110 40 T220 40 M0 120 Q55 145 110 120 T220 120 M0 190 Q55 165 110 190 T220 190"
+            fill="none" stroke="#ffffff" stroke-width="5" stroke-opacity=".22"/>
+      <path d="M35 0 Q60 55 35 110 T35 220 M110 0 Q85 55 110 110 T110 220 M185 0 Q210 55 185 110 T185 220"
+            fill="none" stroke="#cffafe" stroke-width="5" stroke-opacity=".2"/>
+      <polygon points="55,40 110,28 145,75 110,120 55,108 35,72"
+               fill="none" stroke="#ffffff" stroke-width="4" stroke-opacity=".16"/>
+      <polygon points="145,120 195,108 220,155 195,195 145,185 125,150"
+               fill="none" stroke="#a5f3fc" stroke-width="4" stroke-opacity=".16"/>
+    </pattern>
+
+    <!-- 7. Blur & Refraction Glow Filters -->
+    <filter id="beamBlur" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+    <filter id="causticSoft" x="-10%" y="-10%" width="120%" height="120%">
+      <feGaussianBlur stdDeviation="4"/>
+    </filter>
+    <filter id="glassGlow" x="-15%" y="-15%" width="130%" height="130%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- 1. Base Ocean Gradient -->
+  <rect width="1200" height="850" fill="url(#seaBackdrop)"/>
+
+  <!-- 2. Diagonal Sunbeams Filtering Down from Top-Left -->
+  <g filter="url(#beamBlur)">
+    <polygon points="-40,0 160,0 620,850 310,850" fill="url(#sunShaft)"/>
+    <polygon points="120,0 260,0 840,850 610,850" fill="url(#sunShaft)" opacity=".75"/>
+    <polygon points="290,0 390,0 1050,850 880,850" fill="url(#sunShaft)" opacity=".45"/>
+  </g>
+
+  <!-- 3. Soft Out-of-Focus Deep Water Swell -->
+  <path d="M-60 440 C160 390 360 540 620 390 C840 260 940 50 1260 -30 L1260 460 C960 420 760 660 460 610 C220 570 80 720 -60 880 Z"
+        fill="#7dd3fc" fill-opacity=".18" filter="url(#beamBlur)"/>
+
+  <!-- 4. Primary Sweeping Glass Current (Lower-Left Cresting to Top-Right) -->
+  <path id="mainCurrent"
+        d="M-60 520 C170 460 350 610 610 430 C780 310 830 80 1120 -30 L1260 -30 L1260 360 C1020 320 880 560 620 620 C360 680 180 730 -60 890 Z"
+        fill="url(#upperWaveFill)"/>
+
+  <!-- Cellular Caustics Inside Primary Glass Current -->
+  <path d="M-60 520 C170 460 350 610 610 430 C780 310 830 80 1120 -30 L1260 -30 L1260 360 C1020 320 880 560 620 620 C360 680 180 730 -60 890 Z"
+        fill="url(#cellularCaustics)" filter="url(#causticSoft)"/>
+
+  <!-- 5. Overlapping Second Twisted Ribbon Fold (Crosses the Center & Curves Right) -->
+  <path d="M-60 445 C180 360 380 560 660 520 C880 485 980 260 1260 255 L1260 440 C1010 450 910 685 650 670 C380 655 210 470 -60 545 Z"
+        fill="url(#lowerWaveFill)"/>
+
+  <!-- Cellular Caustics Inside Overlapping Fold -->
+  <path d="M-60 445 C180 360 380 560 660 520 C880 485 980 260 1260 255 L1260 440 C1010 450 910 685 650 670 C380 655 210 470 -60 545 Z"
+        fill="url(#cellularCaustics)" filter="url(#causticSoft)" opacity=".75"/>
+
+  <!-- 6. Crisp Specular Liquid Glass Crests (Highlighting the Twist & Overlap) -->
+  <!-- High Crest Sweeping Up to Top-Right -->
+  <path d="M-60 520 C170 460 350 610 610 430 C780 310 830 80 1120 -30"
+        fill="none" stroke="url(#glassCrest)" stroke-width="3.5" filter="url(#glassGlow)"/>
+
+  <!-- Crossing Mid-Wave Rim -->
+  <path d="M-60 445 C180 360 380 560 660 520 C880 485 980 260 1260 255"
+        fill="none" stroke="url(#glassCrest)" stroke-width="3" filter="url(#glassGlow)"/>
+
+  <!-- Lower Under-Fold Rim -->
+  <path d="M-60 890 C180 730 360 680 620 620 C880 560 1020 320 1260 360"
+        fill="none" stroke="#ffffff" stroke-width="2" opacity=".55" filter="url(#glassGlow)"/>
+
+  <!-- Inner Specular Glass Reflection Streak -->
+  <path d="M180 535 C390 615 590 565 785 415 C910 320 1040 285 1260 285"
+        fill="none" stroke="#ffffff" stroke-width="4" opacity=".45" filter="url(#glassGlow)"/>
+
+  <!-- 7. Tiny Sunlit Water Particles in Upper-Left -->
+  <g fill="#ffffff" opacity=".45">
+    <circle cx="330" cy="215" r="3"/>
+    <circle cx="365" cy="255" r="2"/>
+    <circle cx="405" cy="195" r="4.5" opacity=".25"/>
+    <circle cx="450" cy="285" r="3.5" opacity=".3"/>
+    <circle cx="395" cy="310" r="2"/>
+    <circle cx="295" cy="265" r="1.8"/>
+  </g>
+</svg>

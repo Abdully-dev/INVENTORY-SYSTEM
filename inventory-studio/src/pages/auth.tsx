@@ -165,20 +165,17 @@ export function Register() {
 }
 
 /* ---------- LOGIN ---------- */
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export function Login() {
   const nav = useNavigate(); const { login } = useApp()
-  const [orgId, setOrgId] = useState(() => { try { return localStorage.getItem('is:orgId') || '' } catch { return '' } })
-  const [email, setEmail] = useState(''); const [pw, setPw] = useState('')
+  const [identifier, setIdentifier] = useState(''); const [pw, setPw] = useState('')
   const [errs, setErrs] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false)
   const submit = async (e: FormEvent) => {
     e.preventDefault(); const er: Record<string, string> = {}
-    if (!UUID_RE.test(orgId.trim())) er.org = 'Enter the Organization ID shown when your workspace was created.'
-    if (!emailOk(email)) er.email = 'Please enter a valid email address.'
+    if (!identifier.trim()) er.identifier = 'Enter your email address or username.'
     if (!pw) er.pw = 'Please enter your password.'
     setErrs(er); if (Object.keys(er).length) return
     setBusy(true)
-    const ok = await login(orgId, email, pw)
+    const ok = await login(identifier, pw)
     setPw('')
     setBusy(false)
     if (ok) nav('/app/dashboard')
@@ -190,11 +187,8 @@ export function Login() {
       <div className="mt-6"><GoogleButton /></div>
       <OrDivider />
       <form onSubmit={submit} noValidate>
-        <Field label="Organization ID" icon={<Building2 size={16} />} error={errs.org}>
-          <input className="input" placeholder="Shown when your workspace was created" value={orgId} onChange={e => setOrgId(e.target.value)} autoComplete="off" />
-        </Field>
-        <Field label="Email address" icon={<Mail size={16} />} error={errs.email}>
-          <input className="input" placeholder="hello@app.com" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" inputMode="email" />
+        <Field label="Email or username" icon={<Mail size={16} />} error={errs.identifier}>
+          <input className="input" placeholder="Enter your email or username" value={identifier} onChange={e => setIdentifier(e.target.value)} autoComplete="username" />
         </Field>
         <Field label="Password" icon={<Lock size={16} />} error={errs.pw}>
           <PasswordInput placeholder="Enter password" value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" />
@@ -287,7 +281,7 @@ export function Setup() {
 
 /* ---------- COMPLETE ---------- */
 export function Complete() {
-  const { business, organizationId } = useApp()
+  const { business } = useApp()
   return (
     <AuthShell>
       <div className="text-center pt-10 fade-up">
@@ -296,7 +290,6 @@ export function Complete() {
         <p className="text-sm mt-2" style={{ color: 'var(--muted)' }}>Everything is in place. Let’s get to work.</p>
         <p className="mt-5 inline-block surface px-4 py-2 text-sm font-bold">{business.name || 'Your business'}</p>
         <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{[business.type, business.country, business.currency].filter(Boolean).join(' · ')}</p>
-        {organizationId && <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>Your Organization ID (needed to sign in next time):<span className="block font-mono font-bold mt-1" style={{ color: 'var(--ink)' }}>{organizationId}</span></p>}
         <div className="mt-8"><Link to="/app/dashboard" className="grad-btn px-8 py-3 text-sm">Go to dashboard <ArrowRight size={16} /></Link></div>
       </div>
     </AuthShell>
