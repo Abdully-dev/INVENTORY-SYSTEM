@@ -16,7 +16,7 @@ class RegisterIn(BaseModel):
     currency: str = Field(default="TZS", min_length=3, max_length=3)
     full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=160)]
     email: EmailStr = Field(max_length=254)
-    password: Annotated[str, StringConstraints(min_length=12, max_length=128)]
+    password: Annotated[str, StringConstraints(min_length=10, max_length=100)]
 
 
 class LoginIn(BaseModel):
