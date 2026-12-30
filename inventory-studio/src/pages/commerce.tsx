@@ -28,8 +28,8 @@ export function Sales() {
   const total = sales.reduce((a, s) => a + s.amount, 0)
   const [f, setF] = useState({ customer: customers[0]?.name || '', product: products[0]?.id || '', qty: 1, date: today(), status: 'Paid' as const, method: 'Mobile money' })
   const prod = products.find(p => p.id === f.product)
-  const openSale = () => { if (products.length === 0) { showToast('Add a product first — there is nothing to sell yet.'); return } if (customers.length === 0) { showToast('Add a customer first — a sale must be recorded against a customer.'); return } setF(v => ({ ...v, customer: customers.find(c => c.name === v.customer)?.name || customers[0]?.name || v.customer, product: products.find(p => p.id === v.product)?.id || products[0]?.id || v.product })); setOpen(true) }
-  const submit = async (e: FormEvent) => { e.preventDefault(); if (!prod) { showToast('Add a product first — there is nothing to sell yet.'); return } if (customers.length === 0) { showToast('Add a customer first — a sale must be recorded against a customer.'); return }
+  const openSale = () => { if (products.length === 0) { showToast('Add a product first — there is nothing to sell yet.'); return } setF(v => ({ ...v, customer: customers.find(c => c.name === v.customer)?.name || customers[0]?.name || '', product: products.find(p => p.id === v.product)?.id || products[0]?.id || v.product })); setOpen(true) }
+  const submit = async (e: FormEvent) => { e.preventDefault(); if (!prod) { showToast('Add a product first — there is nothing to sell yet.'); return } if (!f.customer.trim()) { showToast('Enter a customer name.'); return }
     if (f.qty > prod.qty) { showToast(`Only ${prod.qty} ${prod.unit} in stock.`); return }
     const amount = f.qty * prod.price
     const ok = await addSale({ id: '', date: f.date, customer: f.customer, items: f.qty, amount, status: f.status, method: f.method }, prod.id, f.qty)
@@ -55,7 +55,7 @@ export function Sales() {
       </section>
       {open && <Modal title="New sale" onClose={() => setOpen(false)}><form onSubmit={submit}>
         <div className="grid sm:grid-cols-2 gap-x-4">
-          <Field label="Customer"><select className="input" style={{ paddingLeft: '.8rem' }} value={f.customer} onChange={e => setF({ ...f, customer: e.target.value })}>{customers.map(c => <option key={c.id}>{c.name}</option>)}</select></Field>
+          <Field label="Customer"><input className="input" style={{ paddingLeft: '.8rem' }} list="sale-customers" placeholder="Select or enter a name" value={f.customer} onChange={e => setF({ ...f, customer: e.target.value })} /><datalist id="sale-customers">{customers.map(c => <option key={c.id} value={c.name} />)}</datalist></Field>
           <Field label="Product"><select className="input" style={{ paddingLeft: '.8rem' }} value={f.product} onChange={e => setF({ ...f, product: e.target.value })}>{products.map(p => <option key={p.id} value={p.id}>{p.name} ({p.qty} in stock)</option>)}</select></Field>
           <Field label="Quantity"><input type="number" min={1} className="input" style={{ paddingLeft: '.8rem' }} value={f.qty} onChange={e => setF({ ...f, qty: +e.target.value })} /></Field>
           <Field label="Date"><input type="date" className="input" style={{ paddingLeft: '.8rem' }} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Field>
@@ -98,8 +98,8 @@ export function Purchases() {
   const rows = purchases.filter(p => (p.supplier + p.id).toLowerCase().includes(q.toLowerCase()))
   const [f, setF] = useState({ supplier: suppliers[0]?.name || '', product: products[0]?.id || '', qty: 10, date: today(), status: 'Paid' as const })
   const prod = products.find(p => p.id === f.product)
-  const openPurchase = () => { if (products.length === 0) { showToast('Add a product first — purchases receive stock into a product.'); return } setF(v => ({ ...v, supplier: suppliers.find(s => s.name === v.supplier)?.name || suppliers[0]?.name || v.supplier, product: products.find(p => p.id === v.product)?.id || products[0]?.id || v.product })); setOpen(true) }
-  const submit = async (e: FormEvent) => { e.preventDefault(); if (!prod) { showToast('Add a product first — purchases receive stock into a product.'); return }
+  const openPurchase = () => { if (products.length === 0) { showToast('Add a product first — purchases receive stock into a product.'); return } setF(v => ({ ...v, supplier: suppliers.find(s => s.name === v.supplier)?.name || suppliers[0]?.name || '', product: products.find(p => p.id === v.product)?.id || products[0]?.id || v.product })); setOpen(true) }
+  const submit = async (e: FormEvent) => { e.preventDefault(); if (!prod) { showToast('Add a product first — purchases receive stock into a product.'); return } if (!f.supplier.trim()) { showToast('Enter a supplier name.'); return }
     const amount = f.qty * prod.cost
     const ok = await addPurchase({ id: '', date: f.date, supplier: f.supplier, items: f.qty, amount, status: f.status }, prod.id, f.qty)
     if (!ok) return
@@ -119,7 +119,7 @@ export function Purchases() {
       </section>
       {open && <Modal title="New purchase" onClose={() => setOpen(false)}><form onSubmit={submit}>
         <div className="grid sm:grid-cols-2 gap-x-4">
-          <Field label="Supplier"><select className="input" style={{ paddingLeft: '.8rem' }} value={f.supplier} onChange={e => setF({ ...f, supplier: e.target.value })}>{suppliers.map(s => <option key={s.id}>{s.name}</option>)}</select></Field>
+          <Field label="Supplier"><input className="input" style={{ paddingLeft: '.8rem' }} list="purchase-suppliers" placeholder="Select or enter a name" value={f.supplier} onChange={e => setF({ ...f, supplier: e.target.value })} /><datalist id="purchase-suppliers">{suppliers.map(s => <option key={s.id} value={s.name} />)}</datalist></Field>
           <Field label="Product received"><select className="input" style={{ paddingLeft: '.8rem' }} value={f.product} onChange={e => setF({ ...f, product: e.target.value })}>{products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
           <Field label="Quantity"><input type="number" min={1} className="input" style={{ paddingLeft: '.8rem' }} value={f.qty} onChange={e => setF({ ...f, qty: +e.target.value })} /></Field>
           <Field label="Date"><input type="date" className="input" style={{ paddingLeft: '.8rem' }} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Field>
