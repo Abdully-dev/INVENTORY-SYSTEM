@@ -69,8 +69,14 @@ def create_sale(payload: SaleCreate, user: CurrentUser = Depends(get_current_use
     if existing:
         return existing
     product_ids = {line.product_id for line in payload.items}
-    if payload.customer_id and not db.scalar(select(Customer.id).where(Customer.id == payload.customer_id, Customer.organization_id == user.organization_id, Customer.is_active == true())):
-        raise HTTPException(404, "Customer not found")
+    customer = None
+    if payload.customer_id:
+        customer = db.scalar(select(Customer).where(Customer.id == payload.customer_id, Customer.organization_id == user.organization_id, Customer.is_active == true()))
+        if not customer:
+            raise HTTPException(404, "Customer not found")
+    elif payload.customer_name and payload.customer_name.strip():
+        name = payload.customer_name.strip()
+        customer = db.scalar(select(Customer).where(Customer.organization_id == user.organization_id, func.lower(func.trim(Customer.name)) == name.casefold()))
     products = {p.id: p for p in db.scalars(select(Product).where(Product.organization_id == user.organization_id, Product.id.in_(product_ids), Product.is_active == true())).all()}
     if len(products) != len(product_ids):
         raise HTTPException(404, "One or more products were not found")
@@ -80,9 +86,13 @@ def create_sale(payload: SaleCreate, user: CurrentUser = Depends(get_current_use
         raise HTTPException(422, "Discount cannot exceed subtotal")
     if payload.payment_amount > total:
         raise HTTPException(422, "Payment cannot exceed sale total")
-    sale = Sale(organization_id=user.organization_id, created_by_id=user.id, customer_id=payload.customer_id, reference=f"S-{uuid4().hex[:12].upper()}", idempotency_key=payload.idempotency_key, customer_name=payload.customer_name, status="completed", subtotal=subtotal, discount=payload.discount, tax=payload.tax, total=total)
-    db.add(sale)
     try:
+        if not customer and payload.customer_name and payload.customer_name.strip():
+            customer = Customer(organization_id=user.organization_id, name=payload.customer_name.strip())
+            db.add(customer)
+            db.flush()
+        sale = Sale(organization_id=user.organization_id, created_by_id=user.id, customer_id=customer.id if customer else None, reference=f"S-{uuid4().hex[:12].upper()}", idempotency_key=payload.idempotency_key, customer_name=customer.name if customer else payload.customer_name, status="completed", subtotal=subtotal, discount=payload.discount, tax=payload.tax, total=total)
+        db.add(sale)
         db.flush()
         for line in payload.items:
             change_stock(db, org_id=user.organization_id, user_id=user.id, product_id=line.product_id, location_id=line.location_id, delta=-line.quantity, movement_type="sale", reference=sale.reference)
