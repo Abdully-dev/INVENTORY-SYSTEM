@@ -11,6 +11,14 @@ const dec = (v: unknown): number => { const n = parseFloat(String(v ?? '0')); re
 const isoDate = (v: unknown): string => (typeof v === 'string' ? v.slice(0, 10) : '')
 const mapRole = (r: string): string => r === 'admin' ? 'Owner' : r === 'manager' ? 'Inventory manager' : r === 'cashier' ? 'Employee' : r
 const loadTheme = (): Theme => { try { return localStorage.getItem('is:theme') === 'dark' ? 'dark' : 'light' } catch { return 'light' } }
+const newIdempotencyKey = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID()
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+  }
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`
+}
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(loadTheme)
@@ -34,6 +42,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Step 1 and Step 2 and cleared as soon as registration completes.
   const regDraft = useRef<{ fullName: string; email: string; password: string } | null>(null)
   const locationsRef = useRef<StockLocation[]>([])
+  const stockByProductRef = useRef<Map<string, { locationId: string; quantity: number }[]>>(new Map())
   const categoriesRef = useRef<{ id: string; name: string }[]>([])
 
   useEffect(() => {
@@ -76,6 +85,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     const qtyByProduct = new Map<string, number>()
     for (const row of invRes?.items ?? []) qtyByProduct.set(row.product_id, (qtyByProduct.get(row.product_id) ?? 0) + dec(row.quantity))
+    const stockByProduct = new Map<string, { locationId: string; quantity: number }[]>()
+    for (const row of invRes?.items ?? []) {
+      const entries = stockByProduct.get(row.product_id) ?? []
+      entries.push({ locationId: row.location_id, quantity: dec(row.quantity) })
+      stockByProduct.set(row.product_id, entries)
+    }
+    stockByProductRef.current = stockByProduct
 
     const prodList: Product[] = (prodRes?.items ?? []).map((p: any) => ({
       id: p.id, name: p.name, sku: p.sku,
@@ -278,15 +294,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const addSale = async (s: Sale, productId?: string, qty?: number): Promise<boolean> => {
     try {
-      const loc = defaultLocationId()
-      if (!loc || !productId) { showToast('Add a stock location and product first — a sale needs both on the server.'); return false }
-      const customer = customers.find(c => c.name === s.customer)
+      if (!productId) { showToast('Select a product first.'); return false }
+      const remaining = qty ?? s.items
+      const stock = stockByProductRef.current.get(productId) ?? []
+      const lines: { product_id: string; location_id: string; quantity: string }[] = []
+      let need = remaining
+      for (const entry of stock) {
+        const take = Math.min(need, entry.quantity)
+        if (take > 0) lines.push({ product_id: productId, location_id: entry.locationId, quantity: String(take) })
+        need -= take
+        if (need <= 0) break
+      }
+      if (need > 0) { showToast('Available stock changed. Refresh and try again.'); return false }
+      const customer = customers.find(c => c.name.trim().toLocaleLowerCase() === s.customer.trim().toLocaleLowerCase())
       const payAmount = s.status === 'Paid' ? s.amount : s.status === 'Partial' ? Math.round(s.amount / 2) : 0
       await api.post('/api/v1/sales', {
-        customer_id: customer?.id ?? null, customer_name: s.customer,
+        customer_id: customer?.id ?? null, customer_name: s.customer.trim() || null,
         payment_amount: String(payAmount), payment_method: payAmount > 0 ? (s.method === 'Credit' ? 'Cash' : s.method) : null,
-        idempotency_key: crypto.randomUUID(),
-        items: [{ product_id: productId, location_id: loc, quantity: String(qty ?? s.items) }],
+        idempotency_key: newIdempotencyKey(),
+        items: lines,
       })
       return reload()
     } catch (e) { return fail(e, 'Could not record the sale.') }
@@ -305,12 +331,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const addPurchase = async (p: Purchase, productId?: string, qty?: number): Promise<boolean> => {
     try {
-      const supplier = suppliers.find(x => x.name === p.supplier)
+      const supplier = suppliers.find(x => x.name.trim().toLocaleLowerCase() === p.supplier.trim().toLocaleLowerCase())
       const product = products.find(x => x.id === productId)
       const loc = defaultLocationId()
-      if (!supplier || !product || !loc || !qty) { showToast('Select a supplier, product and quantity — all are required by the server.'); return false }
+      if (!p.supplier.trim() || !product || !loc || !qty) { showToast('Enter a supplier, product and quantity.'); return false }
       const created = await api.post('/api/v1/purchases', {
-        supplier_id: supplier.id,
+        supplier_id: supplier?.id ?? null, supplier_name: p.supplier.trim(),
         items: [{ product_id: product.id, quantity: String(qty), unit_cost: String(product.cost) }],
       })
       const detail = await api.get(`/api/v1/purchases/${created.id}`)
