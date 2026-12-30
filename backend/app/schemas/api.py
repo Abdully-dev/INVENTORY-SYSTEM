@@ -153,7 +153,8 @@ class PurchaseLineIn(BaseModel):
 
 
 class PurchaseCreate(BaseModel):
-    supplier_id: UUID
+    supplier_id: UUID | None = None
+    supplier_name: str | None = Field(default=None, max_length=160)
     items: list[PurchaseLineIn] = Field(min_length=1, max_length=100)
 
 
