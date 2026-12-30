@@ -54,7 +54,7 @@ def register(payload: RegisterIn, response: Response, db: Session = Depends(get_
 def login(payload: LoginIn, response: Response, db: Session = Depends(get_db)):
     identifier = payload.identifier.strip().lower()
     candidates = db.scalars(select(User).where(
-        User.is_active.is_(True),
+        User.is_active==True,
         or_(func.lower(User.email) == identifier, func.lower(User.full_name) == identifier),
     )).all()
     # Match by the supplied credentials without exposing organization IDs. If
