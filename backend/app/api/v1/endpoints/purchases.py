@@ -39,21 +39,36 @@ def get_purchase(purchase_id: str, user: CurrentUser = Depends(get_current_user)
 
 @router.post("", status_code=201)
 def create_purchase(payload: PurchaseCreate, user: CurrentUser = Depends(require_roles("admin", "manager")), db: Session = Depends(get_db)):
-    supplier = db.scalar(select(Supplier).where(Supplier.id == payload.supplier_id, Supplier.organization_id == user.organization_id, Supplier.is_active == true()))
-    if not supplier:
-        raise HTTPException(404, "Supplier not found")
+    supplier = None
+    if payload.supplier_id:
+        supplier = db.scalar(select(Supplier).where(Supplier.id == payload.supplier_id, Supplier.organization_id == user.organization_id, Supplier.is_active == true()))
+        if not supplier:
+            raise HTTPException(404, "Supplier not found")
+    elif payload.supplier_name and payload.supplier_name.strip():
+        name = payload.supplier_name.strip()
+        supplier = db.scalar(select(Supplier).where(Supplier.organization_id == user.organization_id, func.lower(func.trim(Supplier.name)) == name.casefold()))
+    else:
+        raise HTTPException(422, "Supplier is required")
     ids = {line.product_id for line in payload.items}
     products = db.scalars(select(Product).where(Product.organization_id == user.organization_id, Product.id.in_(ids), Product.is_active == true())).all()
     if len(products) != len(ids):
         raise HTTPException(404, "One or more products were not found")
     total = sum((line.quantity * line.unit_cost for line in payload.items), Decimal("0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    purchase = Purchase(organization_id=user.organization_id, supplier_id=supplier.id, created_by_id=user.id, reference=f"P-{uuid4().hex[:12].upper()}", status="ordered", total=total)
-    db.add(purchase)
-    db.flush()
-    for line in payload.items:
-        db.add(PurchaseItem(purchase_id=purchase.id, product_id=line.product_id, quantity=line.quantity, unit_cost=line.unit_cost))
-    record_audit(db, user.organization_id, user.id, "purchase.created", "purchase", purchase.id)
-    db.commit()
+    try:
+        if not supplier and payload.supplier_name and payload.supplier_name.strip():
+            supplier = Supplier(organization_id=user.organization_id, name=payload.supplier_name.strip())
+            db.add(supplier)
+            db.flush()
+        purchase = Purchase(organization_id=user.organization_id, supplier_id=supplier.id, created_by_id=user.id, reference=f"P-{uuid4().hex[:12].upper()}", status="ordered", total=total)
+        db.add(purchase)
+        db.flush()
+        for line in payload.items:
+            db.add(PurchaseItem(purchase_id=purchase.id, product_id=line.product_id, quantity=line.quantity, unit_cost=line.unit_cost))
+        record_audit(db, user.organization_id, user.id, "purchase.created", "purchase", purchase.id)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return serialize({"id": purchase.id, "reference": purchase.reference, "status": purchase.status, "total": purchase.total})
 
 
