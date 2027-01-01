@@ -2,12 +2,13 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
-from sqlalchemy import func, select, true
+from sqlalchemy import case, func, select, true
 from sqlalchemy.orm import Session
 
 from app.models.entities import (
     Expense,
     Inventory,
+    Payment,
     Product,
     Purchase,
     Return,
@@ -59,6 +60,7 @@ def best_selling(db: Session, org_id: UUID, limit: int):
             Product.name,
             Product.sku,
             func.sum(SaleItem.quantity).label("quantity_sold"),
+            func.sum(SaleItem.line_total).label("revenue"),
         )
         .join(SaleItem, SaleItem.product_id == Product.id)
         .join(Sale, Sale.id == SaleItem.sale_id)
@@ -78,6 +80,7 @@ def best_selling(db: Session, org_id: UUID, limit: int):
                 "name": row.name,
                 "sku": row.sku,
                 "quantity_sold": row.quantity_sold,
+                "revenue": row.revenue,
             }
             for row in rows
         ]
@@ -225,6 +228,42 @@ def accounting_records(
     if to_date:
         expense_stmt = expense_stmt.where(Expense.incurred_on <= to_date)
     expenses = db.scalar(expense_stmt) or Decimal("0")
+    cash_scope_query = select(Sale.id).where(
+        Sale.organization_id == org_id, Sale.status == "completed"
+    )
+    if customer_id:
+        cash_scope_query = cash_scope_query.where(Sale.customer_id == customer_id)
+    if product_id:
+        cash_scope_query = cash_scope_query.where(
+            Sale.id.in_(select(SaleItem.sale_id).where(SaleItem.product_id == product_id))
+        )
+    cash_stmt = select(
+        func.coalesce(
+            func.sum(case((Payment.payment_type == "refund", -Payment.amount), else_=Payment.amount)),
+            0,
+        )
+    ).where(Payment.organization_id == org_id, Payment.sale_id.in_(cash_scope_query))
+    if from_date:
+        cash_stmt = cash_stmt.where(
+            Payment.created_at >= datetime.combine(from_date, datetime.min.time(), tzinfo=UTC)
+        )
+    if to_date:
+        cash_stmt = cash_stmt.where(
+            Payment.created_at
+            < datetime.combine(to_date + timedelta(days=1), datetime.min.time(), tzinfo=UTC)
+        )
+    cash_collected = db.scalar(cash_stmt) or Decimal("0")
+    paid_by_sale = (
+        select(Payment.sale_id, func.sum(Payment.amount).label("paid_total"))
+        .where(Payment.organization_id == org_id, Payment.payment_type == "payment")
+        .group_by(Payment.sale_id)
+        .subquery()
+    )
+    outstanding = scope.c.total - func.coalesce(paid_by_sale.c.paid_total, 0)
+    unpaid_stmt = select(
+        func.coalesce(func.sum(case((outstanding > 0, outstanding), else_=0)), 0)
+    ).select_from(scope.outerjoin(paid_by_sale, paid_by_sale.c.sale_id == scope.c.id))
+    credit_unpaid = db.scalar(unpaid_stmt) or Decimal("0")
     valuation = db.scalar(
         select(func.coalesce(func.sum(Inventory.quantity * Product.purchase_price), 0))
         .join(Product, Product.id == Inventory.product_id)
@@ -239,6 +278,8 @@ def accounting_records(
             "gross_profit": revenue - cogs,
             "purchases": purchases,
             "operating_expenses": expenses,
+            "cash_collected": cash_collected,
+            "credit_unpaid": credit_unpaid,
             "net_profit": revenue - cogs - expenses,
             "stock_valuation": valuation,
         },
