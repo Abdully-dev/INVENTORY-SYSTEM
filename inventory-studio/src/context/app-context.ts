@@ -16,7 +16,7 @@ export interface AppState {
   setBusiness: (b: Business) => Promise<boolean>; setRole: (r: string) => void
   addProduct: (p: Product) => Promise<boolean>; updateProduct: (p: Product) => Promise<boolean>; deleteProduct: (id: string) => Promise<boolean>
   addSale: (s: Sale, productId?: string, qty?: number) => Promise<boolean>
-  updateSale: (s: Sale) => Promise<boolean>
+  updateSale: (s: Sale, paymentAmount?: number) => Promise<boolean>
   addPurchase: (p: Purchase, productId?: string, qty?: number) => Promise<boolean>
   addCustomer: (c: Customer) => Promise<boolean>; addSupplier: (s: Supplier) => Promise<boolean>
   addExpense: (e: Omit<Expense, 'id'>) => Promise<boolean>
