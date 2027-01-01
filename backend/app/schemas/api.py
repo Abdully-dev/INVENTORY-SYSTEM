@@ -1,4 +1,5 @@
 from decimal import Decimal
+from datetime import date
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, HttpUrl, StringConstraints, field_validator
@@ -16,7 +17,7 @@ class RegisterIn(BaseModel):
     currency: str = Field(default="TZS", min_length=3, max_length=3)
     full_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=160)]
     email: EmailStr = Field(max_length=254)
-    password: Annotated[str, StringConstraints(min_length=10, max_length=100)]
+    password: Annotated[str, StringConstraints(min_length=8, max_length=100)]
 
 
 class LoginIn(BaseModel):
@@ -126,6 +127,7 @@ class SaleLineIn(BaseModel):
 
 
 class SaleCreate(BaseModel):
+    sale_date: date | None = None
     customer_name: str | None = Field(default=None, max_length=160)
     customer_id: UUID | None = None
     discount: Decimal = Field(default=Decimal("0"), ge=0, max_digits=14, decimal_places=2)
@@ -184,3 +186,23 @@ class PaymentIn(BaseModel):
     amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     method: str = Field(min_length=2, max_length=30)
     reference: str | None = Field(default=None, max_length=100)
+
+
+class ExpenseCreate(BaseModel):
+    description: str = Field(min_length=2, max_length=200)
+    category: str = Field(min_length=2, max_length=80)
+    amount: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    incurred_on: date
+
+
+
+
+class ProfileUpdate(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=160)
+    email: EmailStr | None = Field(default=None, max_length=254)
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+

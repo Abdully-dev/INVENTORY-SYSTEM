@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Boxes, CalendarDays, CircleDollarSign, Package, PackageCheck, ShoppingBag, TrendingUp, TriangleAlert } from 'lucide-react'
+import { ArrowRight, Boxes, CalendarDays, CircleDollarSign, Package, PackageCheck, ShoppingBag, TrendingDown, TrendingUp, TriangleAlert } from 'lucide-react'
 import { useApp } from '../context/app-context'
 import { fmt, stockStatus } from '../lib/data'
 import { DATA_NOTE } from '../config'
+import { api } from '../lib/api'
 
 const ranges = ['Last 7 days', 'Last 30 days', 'Last 40 days', 'This month', 'All time'] as const
 const DAY = 86400000
@@ -12,10 +13,15 @@ const pct = (cur: number, prev: number) => prev > 0 ? `${cur >= prev ? '+' : ''}
 const chartColors = ['#5269E8', '#53B9DC', '#4BD1B4', '#8A77EE', '#F0B85C', '#E888A6']
 
 export function Dashboard() {
-  const { products, sales, purchases, business } = useApp()
+  const { products, sales, purchases, business, accountingSummary } = useApp()
   const [range, setRange] = useState<string>('Last 40 days')
   const now = new Date()
   const periodDays = range === 'Last 7 days' ? 7 : range === 'Last 30 days' ? 30 : range === 'Last 40 days' ? 40 : range === 'This month' ? now.getDate() : Infinity
+  const [rangeSales, setRangeSales] = useState(0); const [previousRangeSales, setPreviousRangeSales] = useState(0); const [trend, setTrend] = useState<{ date: string; total: string }[]>([])
+  useEffect(() => {
+    const days = periodDays === Infinity ? 40 : periodDays
+    api.get(`/api/v1/reports/sales-trend?days=${days}&today_date=${isoDay(now)}`).then(data => { setTrend(data.items ?? []); setRangeSales(Number(data.total ?? 0)); setPreviousRangeSales(Number(data.previous_total ?? 0)) }).catch(() => { setTrend([]); setRangeSales(0); setPreviousRangeSales(0) })
+  }, [periodDays])
   const inWin = (date: string, startOffset: number, length: number) => {
     const t = new Date(date + 'T00:00:00').getTime()
     const today0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
@@ -23,10 +29,10 @@ export function Dashboard() {
     return t >= start && t < start + length * DAY
   }
   const sumWin = (rows: { date: string; amount: number }[], startOffset: number, length: number) => rows.reduce((a, r) => a + (inWin(r.date, startOffset, length) ? r.amount : 0), 0)
-  const totSales = periodDays === Infinity ? sales.reduce((a, s) => a + s.amount, 0) : sumWin(sales, periodDays - 1, periodDays)
-  const prevSales = periodDays === Infinity ? 0 : sumWin(sales, periodDays * 2 - 1, periodDays)
+  const totSales = periodDays === Infinity ? accountingSummary.totalRevenue : rangeSales
+  const prevSales = periodDays === Infinity ? 0 : previousRangeSales
   const totPurch = periodDays === Infinity ? purchases.reduce((a, p) => a + p.amount, 0) : sumWin(purchases, periodDays - 1, periodDays)
-  const stockVal = products.reduce((a, p) => a + p.qty * p.cost, 0)
+  const stockVal = accountingSummary.stockValuation
   const units = products.reduce((a, p) => a + p.qty, 0)
   const low = products.filter(p => p.qty <= p.threshold)
   const out = products.filter(p => p.qty === 0)
@@ -44,7 +50,7 @@ export function Dashboard() {
   const recent = useMemo(() => [...sales].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4), [sales])
   const lowRows = [...low].sort((a, b) => (a.qty - a.threshold) - (b.qty - b.threshold)).slice(0, 5)
   const last7 = Array.from({ length: 7 }, (_, i) => { const d = new Date(now.getTime() - (6 - i) * DAY); return isoDay(d) })
-  const chartData = last7.map(day => sales.filter(s => s.date === day).reduce((a, s) => a + s.amount, 0))
+  const chartData = last7.map(day => trend.filter(s => s.date === day).reduce((a, s) => a + Number(s.total), 0))
   const maxChart = Math.max(...chartData, 1)
   const points = chartData.map((v, i) => `${i * 100 / Math.max(chartData.length - 1, 1)},${88 - v / maxChart * 70}`).join(' ')
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -55,6 +61,11 @@ export function Dashboard() {
     { label: 'Low stock', value: String(low.length), meta: 'At reorder threshold', icon: TriangleAlert, color: '#E5A947' },
     { label: 'Out of stock', value: String(out.length), meta: 'Need replenishment', icon: PackageCheck, color: '#E27A93' },
     { label: 'Sales', value: fmt(totSales, business.currency), meta: `${pct(totSales, prevSales)} vs prior period`, icon: TrendingUp, color: '#7865E9' },
+    { label: "Today's sales", value: fmt(accountingSummary.todaySales, business.currency), meta: 'Completed sales today', icon: CircleDollarSign, color: '#268F72' },
+    { label: 'Total revenue', value: fmt(accountingSummary.grossRevenue, business.currency), meta: 'Before refunds', icon: TrendingUp, color: '#465EC8' },
+    { label: 'Cost of goods sold', value: fmt(accountingSummary.totalCogs, business.currency), meta: 'Cost captured at sale time', icon: Boxes, color: '#D4933A' },
+    { label: 'Purchases', value: fmt(accountingSummary.totalPurchases, business.currency), meta: 'Inventory bought', icon: ShoppingBag, color: '#199F9C' },
+    { label: 'Net profit / loss', value: fmt(accountingSummary.netProfit, business.currency), meta: accountingSummary.netProfit >= 0 ? 'Profit after COGS and expenses' : 'Loss after COGS and expenses', icon: accountingSummary.netProfit >= 0 ? TrendingUp : TrendingDown, color: accountingSummary.netProfit >= 0 ? '#268F72' : '#C84A5A' },
   ]
   const stockPercent = products.length ? Math.round(healthy.length / products.length * 100) : 0
 

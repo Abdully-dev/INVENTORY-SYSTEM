@@ -1,13 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import CurrentUser
 from app.core.database import get_db
 from app.core.permissions import require_roles
-from app.core.validation import reject_null_patch
-from app.models.entities import Organization
-from app.services.audit import record_audit
+from app.services.accounts import update_organization as service_update_organization
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -20,14 +18,11 @@ class OrganizationUpdate(BaseModel):
 
 
 @router.patch("/organization")
-def update_organization(payload: OrganizationUpdate, user: CurrentUser = Depends(require_roles("admin")), db: Session = Depends(get_db)):
-    org = db.get(Organization, user.organization_id)
-    if not org:
-        raise HTTPException(404, "Organization not found")
-    changes = payload.model_dump(exclude_unset=True)
-    reject_null_patch(changes)
-    for field, value in changes.items():
-        setattr(org, field, value.upper() if field == "currency" and value else value)
-    record_audit(db, user.organization_id, user.id, "organization.settings_updated", "organization", org.id)
-    db.commit()
-    return {"id": org.id, "name": org.name, "business_type": org.business_type, "country": org.country, "currency": org.currency}
+def update_organization(
+    payload: OrganizationUpdate,
+    user: CurrentUser = Depends(require_roles("admin")),
+    db: Session = Depends(get_db),
+):
+    return service_update_organization(
+        db, user.organization_id, user.id, payload.model_dump(exclude_unset=True)
+    )

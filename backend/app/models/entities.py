@@ -1,8 +1,8 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, Uuid, func
+from sqlalchemy import Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Numeric, String, Text, UniqueConstraint, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import Base
@@ -153,6 +153,7 @@ class Sale(TimestampMixin, Base):
     reference: Mapped[str] = mapped_column(String(40), nullable=False)
     idempotency_key: Mapped[str] = mapped_column(String(100), nullable=False)
     customer_name: Mapped[str | None] = mapped_column(String(160))
+    sale_date: Mapped[date] = mapped_column(Date, nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="completed", nullable=False)
     subtotal: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     discount: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0, nullable=False)
@@ -167,6 +168,7 @@ class SaleItem(Base):
     location_id: Mapped[UUID] = mapped_column(ForeignKey("stock_locations.id", ondelete="NO ACTION"))
     quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    unit_cost: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     line_total: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
 
 
@@ -209,6 +211,18 @@ class PurchaseItem(Base):
     quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), nullable=False)
     received_quantity: Mapped[Decimal] = mapped_column(Numeric(14, 3), default=0, nullable=False)
     unit_cost: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+
+
+class Expense(TimestampMixin, Base):
+    __tablename__ = "expenses"
+    __table_args__ = (Index("ix_expenses_org_date", "organization_id", "incurred_on"), CheckConstraint("amount > 0", name="ck_expenses_positive"))
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_id)
+    organization_id: Mapped[UUID] = mapped_column(ForeignKey("organizations.id", ondelete="NO ACTION"), index=True)
+    created_by_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="NO ACTION"))
+    description: Mapped[str] = mapped_column(String(200), nullable=False)
+    category: Mapped[str] = mapped_column(String(80), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    incurred_on: Mapped[date] = mapped_column(Date, nullable=False)
 
 
 class Return(TimestampMixin, Base):

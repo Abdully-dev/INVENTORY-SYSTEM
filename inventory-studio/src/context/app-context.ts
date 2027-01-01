@@ -1,11 +1,12 @@
 import { createContext, useContext } from 'react'
-import type { Product, Sale, Purchase, Customer, Supplier, Tx, Business, StockLocation } from '../lib/types'
+import type { Product, Sale, Purchase, Customer, Supplier, Tx, Business, StockLocation, Expense, AccountingSummary } from '../lib/types'
 
 export type Theme = 'light' | 'dark'
 export interface AppState {
   theme: Theme; toggleTheme: () => void
   userName: string; email: string; business: Business; role: string
   products: Product[]; sales: Sale[]; purchases: Purchase[]; customers: Customer[]; suppliers: Supplier[]; txs: Tx[]
+  expenses: Expense[]; accountingSummary: AccountingSummary
   locations: StockLocation[]
   signedIn: boolean; authReady: boolean; dataReady: boolean
   hasRegDraft: boolean
@@ -18,6 +19,7 @@ export interface AppState {
   updateSale: (s: Sale) => Promise<boolean>
   addPurchase: (p: Purchase, productId?: string, qty?: number) => Promise<boolean>
   addCustomer: (c: Customer) => Promise<boolean>; addSupplier: (s: Supplier) => Promise<boolean>
+  addExpense: (e: Omit<Expense, 'id'>) => Promise<boolean>
   signOut: () => void
   toast: string; showToast: (m: string) => void
 }

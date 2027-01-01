@@ -1,12 +1,12 @@
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import CurrentUser, get_current_user
 from app.core.database import get_db
 from app.core.permissions import require_roles
-from app.models.entities import Category
+from app.services.catalog import create_category as service_create_category
+from app.services.catalog import list_categories as service_list_categories
 
 router = APIRouter(prefix="/categories", tags=["categories"])
 
@@ -18,13 +18,13 @@ class CategoryIn(BaseModel):
 
 @router.get("")
 def list_categories(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
-    return db.scalars(select(Category).where(Category.organization_id == user.organization_id).order_by(Category.name)).all()
+    return service_list_categories(db, user.organization_id)
 
 
 @router.post("", status_code=201)
-def create_category(payload: CategoryIn, user: CurrentUser = Depends(require_roles("admin", "manager")), db: Session = Depends(get_db)):
-    category = Category(organization_id=user.organization_id, **payload.model_dump())
-    db.add(category)
-    db.commit()
-    db.refresh(category)
-    return category
+def create_category(
+    payload: CategoryIn,
+    user: CurrentUser = Depends(require_roles("admin", "manager")),
+    db: Session = Depends(get_db),
+):
+    return service_create_category(db, user.organization_id, payload.model_dump())

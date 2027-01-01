@@ -1,34 +1,56 @@
-from datetime import UTC, datetime, timedelta
+from datetime import date
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import cast, func, select
-from sqlalchemy.dialects.mssql import DATE as MSSQL_DATE
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import CurrentUser, get_current_user
 from app.core.database import get_db
 from app.core.serializers import serialize
-from app.models.entities import Product, Purchase, Sale, SaleItem
+from app.services.reports import accounting_records as service_accounting_records
+from app.services.reports import best_selling as service_best_selling
+from app.services.reports import purchases_summary as service_purchases_summary
+from app.services.reports import sales_trend as service_sales_trend
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
 
 @router.get("/sales-trend")
-def sales_trend(days: int = Query(30, ge=1, le=366), user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
-    start = datetime.now(UTC) - timedelta(days=days)
-    # CAST(... AS DATE): SQL Server has no DATE() function; MSSQL DATE type renders the real DATE.
-    sale_day = cast(Sale.created_at, MSSQL_DATE)
-    rows = db.execute(select(sale_day.label("day"), func.sum(Sale.total).label("total"), func.count(Sale.id).label("count")).where(Sale.organization_id == user.organization_id, Sale.status == "completed", Sale.created_at >= start).group_by(sale_day).order_by(sale_day)).all()
-    return serialize({"items": [{"date": row.day, "total": row.total, "count": row.count} for row in rows]})
+def sales_trend(
+    days: int = Query(30, ge=1, le=366),
+    today_date: date | None = None,
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return serialize(service_sales_trend(db, user.organization_id, days, today_date))
 
 
 @router.get("/best-selling")
-def best_selling(limit: int = Query(10, ge=1, le=100), user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
-    rows = db.execute(select(Product.id, Product.name, Product.sku, func.sum(SaleItem.quantity).label("quantity_sold")).join(SaleItem, SaleItem.product_id == Product.id).join(Sale, Sale.id == SaleItem.sale_id).where(Product.organization_id == user.organization_id, Sale.organization_id == user.organization_id, Sale.status == "completed").group_by(Product.id, Product.name, Product.sku).order_by(func.sum(SaleItem.quantity).desc()).limit(limit)).all()
-    return serialize({"items": [{"product_id": row.id, "name": row.name, "sku": row.sku, "quantity_sold": row.quantity_sold} for row in rows]})
+def best_selling(
+    limit: int = Query(10, ge=1, le=100),
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    return serialize(service_best_selling(db, user.organization_id, limit))
 
 
 @router.get("/purchases-summary")
 def purchases_summary(user: CurrentUser = Depends(get_current_user), db: Session = Depends(get_db)):
-    rows = db.execute(select(Purchase.status, func.count(Purchase.id).label("count"), func.coalesce(func.sum(Purchase.total), 0).label("total")).where(Purchase.organization_id == user.organization_id).group_by(Purchase.status)).all()
-    return serialize({"items": [{"status": r.status, "count": r.count, "total": r.total} for r in rows]})
+    return serialize(service_purchases_summary(db, user.organization_id))
+
+
+@router.get("/accounting")
+def accounting_records(
+    from_date: date | None = None,
+    to_date: date | None = None,
+    customer_id: UUID | None = None,
+    product_id: UUID | None = None,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=200),
+    user: CurrentUser = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    result = service_accounting_records(
+        db, user.organization_id, from_date, to_date, customer_id, product_id, offset, limit
+    )
+    return serialize(result)
