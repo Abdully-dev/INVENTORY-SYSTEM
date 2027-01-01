@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Product, Business, Sale, Purchase, Customer, Supplier, Tx, StockLocation } from '../lib/types'
+import type { Product, Business, Sale, Purchase, Customer, Supplier, Tx, StockLocation, Expense, AccountingSummary } from '../lib/types'
 import { AppCtx, type AppState, type Theme } from './app-context'
 import { api, ApiError, refreshSession, setAccessToken } from '../lib/api'
 
@@ -9,6 +9,7 @@ import { api, ApiError, refreshSession, setAccessToken } from '../lib/api'
 
 const dec = (v: unknown): number => { const n = parseFloat(String(v ?? '0')); return Number.isFinite(n) ? n : 0 }
 const isoDate = (v: unknown): string => (typeof v === 'string' ? v.slice(0, 10) : '')
+const localToday = (): string => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const mapRole = (r: string): string => r === 'admin' ? 'Owner' : r === 'manager' ? 'Inventory manager' : r === 'cashier' ? 'Employee' : r
 const loadTheme = (): Theme => { try { return localStorage.getItem('is:theme') === 'dark' ? 'dark' : 'light' } catch { return 'light' } }
 const newIdempotencyKey = (): string => {
@@ -32,6 +33,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [customers, setCustomers] = useState<Customer[]>([])
   const [suppliers, setSuppliers] = useState<Supplier[]>([])
   const [txs, setTxs] = useState<Tx[]>([])
+  const [expenses, setExpenses] = useState<Expense[]>([])
+  const [accountingSummary, setAccountingSummary] = useState<AccountingSummary>({ todaySales: 0, grossRevenue: 0, totalRevenue: 0, totalRefunds: 0, totalCogs: 0, totalPurchases: 0, totalExpenses: 0, netProfit: 0, stockValuation: 0 })
   const [locations, setLocations] = useState<StockLocation[]>([])
   const [signedIn, setSignedIn] = useState(false)
   const [authReady, setAuthReady] = useState(false)
@@ -65,7 +68,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }
 
   async function loadAll(): Promise<void> {
-    const [org, cats, prodRes, invRes, locs, custRes, supRes, saleRes, purchRes] = await Promise.all([
+    const [org, cats, prodRes, invRes, locs, custRes, supRes, saleRes, purchRes, dashboard, expenseRes] = await Promise.all([
       api.get('/api/v1/auth/organization'),
       api.get('/api/v1/categories'),
       api.get('/api/v1/products?limit=200'),
@@ -75,8 +78,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       api.get('/api/v1/suppliers?limit=200'),
       api.get('/api/v1/sales?limit=200'),
       api.get('/api/v1/purchases?limit=200'),
+      api.get(`/api/v1/dashboard?today_date=${localToday()}`),
+      api.get('/api/v1/expenses?limit=200'),
     ])
     setBusinessState({ name: org.name ?? '', type: org.business_type ?? '', country: org.country ?? '', currency: org.currency ?? '' })
+    setAccountingSummary({ todaySales: dec(dashboard.daily_sales), grossRevenue: dec(dashboard.total_gross_revenue), totalRevenue: dec(dashboard.total_revenue), totalRefunds: dec(dashboard.total_refunds), totalCogs: dec(dashboard.total_cogs), totalPurchases: dec(dashboard.total_purchases), totalExpenses: dec(dashboard.total_expenses), netProfit: dec(dashboard.net_profit), stockValuation: dec(dashboard.inventory_valuation) })
+    setExpenses((expenseRes?.items ?? []).map((e: any) => ({ id: e.id, date: isoDate(e.incurred_on), description: e.description, category: e.category, amount: dec(e.amount) })))
     const catList: { id: string; name: string }[] = Array.isArray(cats) ? cats : []
     categoriesRef.current = catList
     const catName = new Map(catList.map(c => [c.id, c.name]))
@@ -127,11 +134,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const status: Sale['status'] = s.status === 'cancelled' ? 'Cancelled' : total > 0 && paid >= total ? 'Paid' : paid > 0 ? 'Partial' : 'Pending'
       const items = (s.items ?? []).reduce((a: number, it: any) => a + dec(it.quantity), 0)
       return {
-        id: s.id, date: isoDate(s.created_at), reference: s.reference ?? undefined,
+        id: s.id, date: isoDate(s.sale_date ?? s.created_at), reference: s.reference ?? undefined,
         customer: s.customer_name || (s.customer_id ? custName.get(s.customer_id) : undefined) || 'Walk-in',
         customerId: s.customer_id ?? undefined,
         items, amount: total, paid, status,
         method: (s.payments ?? [])[0]?.method || (paid > 0 ? 'Payment' : 'Credit'),
+        cogs: (s.items ?? []).reduce((a: number, it: any) => a + dec(it.quantity) * dec(it.unit_cost), 0),
       }
     })
     setSales(saleList)
@@ -169,7 +177,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     const ledger: Tx[] = [
       ...saleList.map(s => ({ id: `tx-${s.id}`, date: s.date, desc: `Sale ${s.reference ?? s.id.slice(0, 8)} — ${s.customer}`, account: 'Sales revenue', type: 'Income' as const, amount: s.amount, status: (s.paid ?? 0) >= s.amount && s.amount > 0 ? 'Cleared' : (s.paid ?? 0) > 0 ? 'Partial' : 'Pending', saleId: s.id })),
-      ...purchList.map(p => ({ id: `tx-${p.id}`, date: p.date, desc: `Purchase ${p.reference ?? p.id.slice(0, 8)} — ${p.supplier}`, account: 'Inventory', type: 'Expense' as const, amount: p.amount, status: p.status === 'Paid' ? 'Cleared' : p.status })),
+      ...purchList.map(p => ({ id: `tx-${p.id}`, date: p.date, desc: `Purchase ${p.reference ?? p.id.slice(0, 8)} — ${p.supplier}`, account: 'Inventory purchases', type: 'Expense' as const, amount: p.amount, status: p.status === 'Paid' ? 'Cleared' : p.status })),
+      ...(expenseRes?.items ?? []).map((e: any) => ({ id: `expense-${e.id}`, date: isoDate(e.incurred_on), desc: e.description, account: e.category, type: 'Expense' as const, amount: dec(e.amount), status: 'Recorded' })),
     ].sort((a, b) => b.date.localeCompare(a.date))
     setTxs(ledger)
   }
@@ -232,7 +241,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const signOut = () => {
     setSignedIn(false); setDataReady(false)
-    setProducts([]); setSales([]); setPurchases([]); setCustomers([]); setSuppliers([]); setTxs([]); setLocations([])
+    setProducts([]); setSales([]); setPurchases([]); setCustomers([]); setSuppliers([]); setTxs([]); setLocations([]); setExpenses([]); setAccountingSummary({ todaySales: 0, grossRevenue: 0, totalRevenue: 0, totalRefunds: 0, totalCogs: 0, totalPurchases: 0, totalExpenses: 0, netProfit: 0, stockValuation: 0 })
     setBusinessState({ name: '', type: '', country: '', currency: '' })
     setUserName(''); setEmail('')
     void api.post('/api/v1/auth/logout').catch(() => undefined).finally(() => setAccessToken(null))
@@ -309,6 +318,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const customer = customers.find(c => c.name.trim().toLocaleLowerCase() === s.customer.trim().toLocaleLowerCase())
       const payAmount = s.status === 'Paid' ? s.amount : s.status === 'Partial' ? Math.round(s.amount / 2) : 0
       await api.post('/api/v1/sales', {
+        sale_date: s.date,
         customer_id: customer?.id ?? null, customer_name: s.customer.trim() || null,
         payment_amount: String(payAmount), payment_method: payAmount > 0 ? (s.method === 'Credit' ? 'Cash' : s.method) : null,
         idempotency_key: newIdempotencyKey(),
@@ -365,6 +375,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch (e) { return fail(e, 'Could not add the supplier.') }
   }
 
+  const addExpense = async (e: Omit<Expense, 'id'>): Promise<boolean> => {
+    try {
+      await api.post('/api/v1/expenses', { description: e.description.trim(), category: e.category.trim(), amount: String(e.amount), incurred_on: e.date })
+      return reload()
+    } catch (err) { return fail(err, 'Could not record the expense.') }
+  }
+
   const setBusiness = async (b: Business): Promise<boolean> => {
     try {
       const org = await api.patch('/api/v1/settings/organization', {
@@ -378,14 +395,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const value: AppState = useMemo(() => ({
     theme, toggleTheme: () => setTheme(t => t === 'light' ? 'dark' : 'light'),
     userName, email, business, role,
-    products, sales, purchases, customers, suppliers, txs, locations,
+    products, sales, purchases, customers, suppliers, txs, locations, expenses, accountingSummary,
     signedIn, authReady, dataReady, hasRegDraft,
     startRegistration, register, login,
     setBusiness, setRole: setRoleState,
-    addProduct, updateProduct, deleteProduct, addSale, updateSale, addPurchase, addCustomer, addSupplier,
+    addProduct, updateProduct, deleteProduct, addSale, updateSale, addPurchase, addCustomer, addSupplier, addExpense,
     signOut, toast, showToast,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [theme, userName, email, business, role, products, sales, purchases, customers, suppliers, txs, locations, signedIn, authReady, dataReady, hasRegDraft, toast])
+  }), [theme, userName, email, business, role, products, sales, purchases, customers, suppliers, txs, locations, expenses, accountingSummary, signedIn, authReady, dataReady, hasRegDraft, toast])
 
   return <AppCtx.Provider value={value}>{children}
     {toast && <div role="status" className="toast">{toast}</div>}
