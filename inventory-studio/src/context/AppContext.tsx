@@ -83,7 +83,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ])
     setBusinessState({ name: org.name ?? '', type: org.business_type ?? '', country: org.country ?? '', currency: org.currency ?? '' })
     setAccountingSummary({ todaySales: dec(dashboard.daily_sales), grossRevenue: dec(dashboard.total_gross_revenue), totalRevenue: dec(dashboard.total_revenue), totalRefunds: dec(dashboard.total_refunds), totalCogs: dec(dashboard.total_cogs), totalPurchases: dec(dashboard.total_purchases), totalExpenses: dec(dashboard.total_expenses), netProfit: dec(dashboard.net_profit), stockValuation: dec(dashboard.inventory_valuation) })
-    setExpenses((expenseRes?.items ?? []).map((e: any) => ({ id: e.id, date: isoDate(e.incurred_on), description: e.description, category: e.category, amount: dec(e.amount) })))
+    setExpenses((expenseRes?.items ?? []).map((e: any) => ({ id: e.id, date: isoDate(e.incurred_on), createdAt: e.created_at, description: e.description, category: e.category, amount: dec(e.amount) })))
     const catList: { id: string; name: string }[] = Array.isArray(cats) ? cats : []
     categoriesRef.current = catList
     const catName = new Map(catList.map(c => [c.id, c.name]))
@@ -134,11 +134,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const status: Sale['status'] = s.status === 'cancelled' ? 'Cancelled' : total > 0 && paid >= total ? 'Paid' : paid > 0 ? 'Partial' : 'Pending'
       const items = (s.items ?? []).reduce((a: number, it: any) => a + dec(it.quantity), 0)
       return {
-        id: s.id, date: isoDate(s.sale_date ?? s.created_at), reference: s.reference ?? undefined,
+        id: s.id, date: isoDate(s.sale_date ?? s.created_at), createdAt: s.created_at, reference: s.reference ?? undefined,
         customer: s.customer_name || (s.customer_id ? custName.get(s.customer_id) : undefined) || 'Walk-in',
         customerId: s.customer_id ?? undefined,
         items, amount: total, paid, status,
         method: (s.payments ?? [])[0]?.method || (paid > 0 ? 'Payment' : 'Credit'),
+        payments: (s.payments ?? []).map((payment: any) => ({ amount: dec(payment.amount), method: payment.method, createdAt: payment.created_at, type: payment.payment_type ?? 'payment' })),
         cogs: (s.items ?? []).reduce((a: number, it: any) => a + dec(it.quantity) * dec(it.unit_cost), 0),
       }
     })
@@ -152,6 +153,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       // The purchases API reports fulfilment, not payment: ordered -> Pending,
       // partially received -> Partial, fully received -> Paid.
       status: p.status === 'received' ? 'Paid' : p.status === 'partially_received' ? 'Partial' : 'Pending',
+      paid: (p.payments ?? []).filter((payment: any) => payment.payment_type === 'payment' || payment.payment_type == null).reduce((sum: number, payment: any) => sum + dec(payment.amount), 0),
     }))
     setPurchases(purchList)
 
@@ -316,7 +318,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       if (need > 0) { showToast('Available stock changed. Refresh and try again.'); return false }
       const customer = customers.find(c => c.name.trim().toLocaleLowerCase() === s.customer.trim().toLocaleLowerCase())
-      const payAmount = s.status === 'Paid' ? s.amount : s.status === 'Partial' ? Math.round(s.amount / 2) : 0
+      const payAmount = s.paid ?? (s.status === 'Paid' ? s.amount : s.status === 'Partial' ? Math.round(s.amount / 2 * 100) / 100 : 0)
       await api.post('/api/v1/sales', {
         sale_date: s.date,
         customer_id: customer?.id ?? null, customer_name: s.customer.trim() || null,
@@ -328,12 +330,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch (e) { return fail(e, 'Could not record the sale.') }
   }
 
-  const updateSale = async (s: Sale): Promise<boolean> => {
+  const updateSale = async (s: Sale, paymentAmount?: number): Promise<boolean> => {
     try {
-      const desired = s.status === 'Paid' ? s.amount : s.status === 'Partial' ? (s.paid ?? 0) : (s.paid ?? 0)
-      const outstanding = Math.round((desired - (s.paid ?? 0)) * 100) / 100
-      if (outstanding > 0) {
-        await api.post(`/api/v1/sales/${s.id}/payments`, { amount: String(outstanding), method: s.method === 'Credit' ? 'Cash' : s.method })
+      const balance = Math.max(0, Math.round((s.amount - (s.paid ?? 0)) * 100) / 100)
+      const amount = paymentAmount ?? (s.status === 'Paid' ? balance : s.status === 'Partial' ? Math.round(balance / 2 * 100) / 100 : 0)
+      if (amount < 0 || amount > balance) { showToast(`Payment must be between 0 and ${balance.toFixed(2)}.`); return false }
+      if (amount > 0) {
+        await api.post(`/api/v1/sales/${s.id}/payments`, { amount: String(amount), method: s.method === 'Credit' ? 'Cash' : s.method })
       }
       return reload()
     } catch (e) { return fail(e, 'Could not update the sale payment.') }
@@ -353,7 +356,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const line = detail.items?.[0]
       if (!line) { showToast('Purchase created, but its lines could not be loaded to receive stock.'); return reload() }
       await api.post(`/api/v1/purchases/${created.id}/receive`, { items: [{ purchase_item_id: line.id, quantity: String(qty), location_id: loc }] })
-      const payAmount = p.status === 'Paid' ? p.amount : p.status === 'Partial' ? Math.round(p.amount / 2) : 0
+      const payAmount = p.paid ?? (p.status === 'Paid' ? p.amount : p.status === 'Partial' ? Math.round(p.amount / 2 * 100) / 100 : 0)
       if (payAmount > 0) {
         await api.post(`/api/v1/purchases/${created.id}/payments`, { amount: String(payAmount), method: 'Bank transfer' })
       }
