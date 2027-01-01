@@ -6,7 +6,7 @@ import { Splash, Welcome, Register, Login, Forgot, Setup, Complete } from './pag
 import { Dashboard } from './pages/dashboard'
 import { Inventory, Products } from './pages/inventory'
 import { Sales, Purchases, Customers, Suppliers } from './pages/commerce'
-import { Accounting, Reports } from './pages/finance'
+import { Accounting, Expenses, Reports } from './pages/finance'
 import { Settings } from './pages/settings'
 
 function Loading() {
@@ -64,6 +64,7 @@ export default function App() {
             <Route path="customers" element={<Customers />} />
             <Route path="suppliers" element={<Suppliers />} />
             <Route path="accounting" element={<Accounting />} />
+            <Route path="expenses" element={<Expenses />} />
             <Route path="reports" element={<Reports />} />
             <Route path="settings" element={<Settings />} />
           </Route>
