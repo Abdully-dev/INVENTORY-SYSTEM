@@ -1,7 +1,7 @@
 // oxlint-disable react/only-export-components -- shared hooks/helpers alongside components
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router-dom'
-import { LayoutDashboard, Boxes, Package, ShoppingCart, ShoppingBag, Users, Truck, Calculator, BarChart3, Settings, Search, Bell, Moon, Sun, Menu, X, LogOut, ChevronDown, LifeBuoy } from 'lucide-react'
+import { LayoutDashboard, Boxes, Package, ShoppingCart, ShoppingBag, Users, Truck, Calculator, BarChart3, Settings, Search, Bell, Moon, Sun, Menu, X, LogOut, ChevronDown, LifeBuoy, Receipt } from 'lucide-react'
 import { Logo } from '../components/ui'
 import { useApp } from '../context/app-context'
 
@@ -10,7 +10,7 @@ const NAV_GROUPS = [
   { label: 'INVENTORY', items: [{ to: '/app/inventory', label: 'Inventory', icon: Boxes }, { to: '/app/products', label: 'Products', icon: Package }] },
   { label: 'OPERATIONS', items: [{ to: '/app/sales', label: 'Sales', icon: ShoppingCart }, { to: '/app/purchases', label: 'Purchases', icon: ShoppingBag }] },
   { label: 'DIRECTORY', items: [{ to: '/app/customers', label: 'Customers', icon: Users }, { to: '/app/suppliers', label: 'Suppliers', icon: Truck }] },
-  { label: 'INSIGHTS', items: [{ to: '/app/accounting', label: 'Accounting', icon: Calculator }, { to: '/app/reports', label: 'Reports', icon: BarChart3 }, { to: '/app/settings', label: 'Settings', icon: Settings }] },
+  { label: 'INSIGHTS', items: [{ to: '/app/accounting', label: 'Accounting', icon: Calculator }, { to: '/app/expenses', label: 'Expenses', icon: Receipt }, { to: '/app/reports', label: 'Reports', icon: BarChart3 }, { to: '/app/settings', label: 'Settings', icon: Settings }] },
 ]
 export const initials = (n: string) => (typeof n === 'string' ? n : '').split(' ').filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase() || '?'
 

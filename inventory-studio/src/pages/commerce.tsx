@@ -16,23 +16,31 @@ export function Sales() {
   const [q, setQ] = useState(''); const [st, setSt] = useState('All'); const [open, setOpen] = useState(false)
   const [view, setView] = useState<typeof sales[0] | null>(null)
   const [edit, setEdit] = useState<typeof sales[0] | null>(null)
-  const [ef, setEf] = useState({ date: '', status: 'Paid' as typeof sales[0]['status'], method: 'Cash' })
-  const openEdit = (s: typeof sales[0]) => { setEdit(s); setEf({ date: s.date, status: s.status, method: s.method }); setView(null) }
-  const willSettle = !!edit && ef.status === 'Paid' && isCreditSale(edit)
+  const [ef, setEf] = useState({ date: '', status: 'Paid' as typeof sales[0]['status'], method: 'Cash', paymentAmount: '' })
+  const openEdit = (s: typeof sales[0]) => { setEdit(s); setEf({ date: s.date, status: s.status, method: s.method, paymentAmount: '' }); setView(null) }
+  const editBalance = edit ? Math.max(0, edit.amount - (edit.paid ?? 0)) : 0
+  const requestedPayment = ef.paymentAmount.trim() === '' ? (ef.status === 'Paid' ? editBalance : ef.status === 'Partial' ? Math.round(editBalance / 2 * 100) / 100 : 0) : Number(ef.paymentAmount)
+  const willSettle = !!edit && ef.status === 'Paid' && isCreditSale(edit) && requestedPayment >= editBalance
   const submitEdit = async (e: FormEvent) => { e.preventDefault(); if (!edit) return
-    const ok = await updateSale({ ...edit, date: ef.date, status: ef.status, method: ef.method })
+    const enteredAmount = ef.paymentAmount.trim() === '' ? undefined : Number(ef.paymentAmount)
+    if (enteredAmount !== undefined && (!Number.isFinite(enteredAmount) || enteredAmount < 0 || enteredAmount > Math.max(0, edit.amount - (edit.paid ?? 0)))) { showToast('Enter an amount from zero up to the outstanding balance.'); return }
+    const ok = await updateSale({ ...edit, date: ef.date, status: ef.status, method: ef.method }, enteredAmount)
     if (!ok) return
     showToast(willSettle ? `Credit sale settled — now a cash sale: ${fmt(edit.amount, business.currency)} paid by ${edit.customer}.` : 'Sale updated.')
     setEdit(null) }
   const rows = sales.filter(s => (st === 'All' || s.status === st) && (s.customer + s.id).toLowerCase().includes(q.toLowerCase()))
   const total = sales.reduce((a, s) => a + s.amount, 0)
-  const [f, setF] = useState({ customer: customers[0]?.name || '', product: products[0]?.id || '', qty: 1, date: today(), status: 'Paid' as const, method: 'Mobile money' })
+  const [f, setF] = useState({ customer: customers[0]?.name || '', product: products[0]?.id || '', qty: 1, date: today(), status: 'Paid' as 'Paid' | 'Pending' | 'Partial', method: 'Mobile money', paymentAmount: '' })
   const prod = products.find(p => p.id === f.product)
   const openSale = () => { if (products.length === 0) { showToast('Add a product first — there is nothing to sell yet.'); return } setF(v => ({ ...v, customer: customers.find(c => c.name === v.customer)?.name || customers[0]?.name || '', product: products.find(p => p.id === v.product)?.id || products[0]?.id || v.product })); setOpen(true) }
   const submit = async (e: FormEvent) => { e.preventDefault(); if (!prod) { showToast('Add a product first — there is nothing to sell yet.'); return } if (!f.customer.trim()) { showToast('Enter a customer name.'); return }
     if (f.qty > prod.qty) { showToast(`Only ${prod.qty} ${prod.unit} in stock.`); return }
     const amount = f.qty * prod.price
-    const ok = await addSale({ id: '', date: f.date, customer: f.customer, items: f.qty, amount, status: f.status, method: f.method }, prod.id, f.qty)
+    const enteredAmount = f.paymentAmount.trim() === '' ? undefined : Number(f.paymentAmount)
+    const defaultPayment = f.status === 'Paid' ? amount : f.status === 'Partial' ? Math.round(amount / 2 * 100) / 100 : 0
+    const paymentAmount = enteredAmount ?? defaultPayment
+    if (!Number.isFinite(paymentAmount) || paymentAmount < 0 || paymentAmount > amount) { showToast('Payment amount must be between zero and the sale total.'); return }
+    const ok = await addSale({ id: '', date: f.date, customer: f.customer, items: f.qty, amount, status: f.status, method: f.method, paid: paymentAmount }, prod.id, f.qty)
     if (!ok) return
     showToast(`Sale recorded: ${fmt(amount, business.currency)} — stock updated.`); setOpen(false) }
   return (
@@ -61,6 +69,7 @@ export function Sales() {
           <Field label="Date"><input type="date" className="input" style={{ paddingLeft: '.8rem' }} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Field>
           <Field label="Payment status"><select className="input" style={{ paddingLeft: '.8rem' }} value={f.status} onChange={e => setF({ ...f, status: e.target.value as never })}>{['Paid', 'Pending', 'Partial'].map(s => <option key={s}>{s}</option>)}</select></Field>
           <Field label="Payment method"><select className="input" style={{ paddingLeft: '.8rem' }} value={f.method} onChange={e => setF({ ...f, method: e.target.value })}>{['Mobile money', 'Bank transfer', 'Card', 'Cash', 'Credit'].map(s => <option key={s}>{s}</option>)}</select></Field>
+          {f.status !== 'Pending' && <Field label="Amount received (optional)"><input type="number" min="0" max={prod ? f.qty * prod.price : undefined} step="0.01" className="input" style={{ paddingLeft: '.8rem' }} placeholder={prod ? String(f.status === 'Paid' ? f.qty * prod.price : Math.round(f.qty * prod.price / 2 * 100) / 100) : '0'} value={f.paymentAmount} onChange={e => setF({ ...f, paymentAmount: e.target.value })} /><span className="text-[11px]" style={{ color: 'var(--muted)' }}>Leave blank to use the suggested {f.status === 'Paid' ? 'full' : 'half'} payment.</span></Field>}
         </div>
         {prod && <p className="text-sm font-bold mt-3">Total: {fmt(f.qty * prod.price, business.currency)} <span className="font-normal" style={{ color: 'var(--muted)' }}>({fmt(prod.price, business.currency)} × {f.qty})</span></p>}
         <div className="flex gap-2 justify-end mt-5"><button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => setOpen(false)}>Cancel</button><button className="grad-btn px-5 py-2 text-sm">Record sale</button></div>
@@ -79,7 +88,8 @@ export function Sales() {
         <div className="grid sm:grid-cols-2 gap-x-4">
           <Field label="Date"><input type="date" className="input" style={{ paddingLeft: '.8rem' }} value={ef.date} onChange={e => setEf({ ...ef, date: e.target.value })} /></Field>
           <Field label="Payment status"><select className="input" style={{ paddingLeft: '.8rem' }} value={ef.status} onChange={e => { const v = e.target.value as typeof ef.status; setEf(f => ({ ...f, status: v, method: v === 'Paid' && f.method === 'Credit' ? 'Cash' : f.method })) }}>{['Paid', 'Pending', 'Partial'].map(s => <option key={s}>{s}</option>)}</select></Field>
-          <Field label="Payment method"><select className="input" style={{ paddingLeft: '.8rem' }} value={ef.method} onChange={e => setEf({ ...f, method: e.target.value })}>{['Cash', 'Mobile money', 'Bank transfer', 'Card', 'Credit'].map(s => <option key={s}>{s}</option>)}</select></Field>
+          <Field label="Payment method"><select className="input" style={{ paddingLeft: '.8rem' }} value={ef.method} onChange={e => setEf({ ...ef, method: e.target.value })}>{['Cash', 'Mobile money', 'Bank transfer', 'Card', 'Credit'].map(s => <option key={s}>{s}</option>)}</select></Field>
+          <Field label="Payment amount (optional)"><input type="number" min="0" max={Math.max(0, edit.amount - (edit.paid ?? 0))} step="0.01" className="input" style={{ paddingLeft: '.8rem' }} value={ef.paymentAmount} onChange={e => setEf({ ...ef, paymentAmount: e.target.value })} placeholder={String(Math.max(0, edit.amount - (edit.paid ?? 0)))} /><span className="text-[11px]" style={{ color: 'var(--muted)' }}>Outstanding: {fmt(Math.max(0, edit.amount - (edit.paid ?? 0)), business.currency)}. Leave blank to auto-fill the full balance for Paid or half for Partial.</span></Field>
         </div>
         {willSettle
           ? <p className="flex gap-2 text-sm mt-4 p-3 rounded-xl" style={{ background: 'var(--surface2)', border: '1px solid var(--line)' }}><Banknote size={16} style={{ color: 'var(--ok)', flex: 'none', marginTop: 2 }} /><span><strong>Customer has paid.</strong> Saving will transform this credit sale into a <strong>cash sale</strong> (Paid · {ef.method === 'Credit' ? 'Cash' : ef.method}) and remove <strong>{fmt(edit.amount, business.currency)}</strong> from {edit.customer}’s outstanding balance.</span></p>
@@ -96,12 +106,16 @@ export function Purchases() {
   const { purchases, suppliers, products, business, addPurchase, showToast } = useApp()
   const [q, setQ] = useState(''); const [open, setOpen] = useState(false)
   const rows = purchases.filter(p => (p.supplier + p.id).toLowerCase().includes(q.toLowerCase()))
-  const [f, setF] = useState({ supplier: suppliers[0]?.name || '', product: products[0]?.id || '', qty: 10, date: today(), status: 'Paid' as const })
+  const [f, setF] = useState({ supplier: suppliers[0]?.name || '', product: products[0]?.id || '', qty: 10, date: today(), status: 'Paid' as 'Paid' | 'Pending' | 'Partial', paymentAmount: '' })
   const prod = products.find(p => p.id === f.product)
   const openPurchase = () => { if (products.length === 0) { showToast('Add a product first — purchases receive stock into a product.'); return } setF(v => ({ ...v, supplier: suppliers.find(s => s.name === v.supplier)?.name || suppliers[0]?.name || '', product: products.find(p => p.id === v.product)?.id || products[0]?.id || v.product })); setOpen(true) }
   const submit = async (e: FormEvent) => { e.preventDefault(); if (!prod) { showToast('Add a product first — purchases receive stock into a product.'); return } if (!f.supplier.trim()) { showToast('Enter a supplier name.'); return }
     const amount = f.qty * prod.cost
-    const ok = await addPurchase({ id: '', date: f.date, supplier: f.supplier, items: f.qty, amount, status: f.status }, prod.id, f.qty)
+    const enteredAmount = f.paymentAmount.trim() === '' ? undefined : Number(f.paymentAmount)
+    const defaultPayment = f.status === 'Paid' ? amount : f.status === 'Partial' ? Math.round(amount / 2 * 100) / 100 : 0
+    const paymentAmount = enteredAmount ?? defaultPayment
+    if (!Number.isFinite(paymentAmount) || paymentAmount < 0 || paymentAmount > amount) { showToast('Payment amount must be between zero and the purchase total.'); return }
+    const ok = await addPurchase({ id: '', date: f.date, supplier: f.supplier, items: f.qty, amount, status: f.status, paid: paymentAmount }, prod.id, f.qty)
     if (!ok) return
     showToast(`Purchase recorded: ${fmt(amount, business.currency)} — stock received.`); setOpen(false) }
   return (
@@ -124,6 +138,7 @@ export function Purchases() {
           <Field label="Quantity"><input type="number" min={1} className="input" style={{ paddingLeft: '.8rem' }} value={f.qty} onChange={e => setF({ ...f, qty: +e.target.value })} /></Field>
           <Field label="Date"><input type="date" className="input" style={{ paddingLeft: '.8rem' }} value={f.date} onChange={e => setF({ ...f, date: e.target.value })} /></Field>
           <Field label="Payment status"><select className="input" style={{ paddingLeft: '.8rem' }} value={f.status} onChange={e => setF({ ...f, status: e.target.value as never })}>{['Paid', 'Pending', 'Partial'].map(s => <option key={s}>{s}</option>)}</select></Field>
+          {f.status !== 'Pending' && <Field label="Amount paid (optional)"><input type="number" min="0" max={prod ? f.qty * prod.cost : undefined} step="0.01" className="input" style={{ paddingLeft: '.8rem' }} value={f.paymentAmount} onChange={e => setF({ ...f, paymentAmount: e.target.value })} placeholder={prod ? String(f.status === 'Paid' ? f.qty * prod.cost : Math.round(f.qty * prod.cost / 2 * 100) / 100) : '0'} /><span className="text-[11px]" style={{ color: 'var(--muted)' }}>Leave blank to use the suggested {f.status === 'Paid' ? 'full' : 'half'} payment.</span></Field>}
         </div>
         {prod && <p className="text-sm font-bold mt-3">Total cost: {fmt(f.qty * prod.cost, business.currency)} <span className="font-normal" style={{ color: 'var(--muted)' }}>({fmt(prod.cost, business.currency)} × {f.qty})</span></p>}
         <div className="flex gap-2 justify-end mt-5"><button type="button" className="btn-ghost px-4 py-2 text-sm" onClick={() => setOpen(false)}>Cancel</button><button className="grad-btn px-5 py-2 text-sm">Record purchase</button></div>

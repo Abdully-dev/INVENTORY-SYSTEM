@@ -284,3 +284,74 @@ body{
     linear-gradient(135deg,#F7FAFF 0%,#EDF5FF 52%,#E4F0FF 100%);
   background-attachment:fixed,fixed,fixed,fixed,fixed;
 }
+
+/* Shared translucent glass for every signed-in page. */
+.app-frame{
+  --surface:rgba(255,255,255,.43);
+  --surface2:rgba(246,250,255,.30);
+  --line:rgba(255,255,255,.58);
+  --line-strong:rgba(191,213,239,.78);
+  --hover:rgba(232,243,255,.56);
+}
+.surface{
+  background:linear-gradient(145deg,rgba(255,255,255,.43),rgba(233,244,255,.25));
+  border-color:rgba(255,255,255,.62);
+  box-shadow:0 10px 28px rgba(36,82,139,.095),inset 0 1px 0 rgba(255,255,255,.72);
+  backdrop-filter:blur(14px) saturate(1.08);-webkit-backdrop-filter:blur(14px) saturate(1.08);
+}
+.surface:hover{box-shadow:0 13px 30px rgba(47,83,136,.12),inset 0 1px 0 rgba(255,255,255,.8)}
+.app-workspace{background:linear-gradient(135deg,rgba(239,248,255,.36),rgba(215,235,255,.23));backdrop-filter:blur(12px) saturate(1.08);-webkit-backdrop-filter:blur(12px) saturate(1.08)}
+.app-workspace .btn-ghost,.app-workspace .input{background:rgba(255,255,255,.43);border-color:rgba(255,255,255,.64);box-shadow:inset 0 1px 0 rgba(255,255,255,.72)}
+.app-workspace .input:focus{background:rgba(255,255,255,.68)}
+.app-workspace .modal{background:linear-gradient(145deg,rgba(255,255,255,.82),rgba(242,248,255,.72));border-color:rgba(255,255,255,.84);backdrop-filter:blur(22px)}
+.dash-panel{background:linear-gradient(145deg,rgba(251,253,255,.35),rgba(231,243,255,.20));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.dash-kpi{background:linear-gradient(145deg,rgba(255,255,255,.40),rgba(239,247,255,.24));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+@media(max-width:767px){.app-workspace{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none}.surface{backdrop-filter:blur(12px) saturate(1.05);-webkit-backdrop-filter:blur(12px) saturate(1.05)}}
+
+/* Dashboard layout based on the welcome, cash-flow and action panels reference. */
+.dashboard-page{gap:14px}
+.dashboard-page .dash-heading{align-items:center}
+.dashboard-page .dash-heading h1{font-size:clamp(22px,2vw,28px);color:#17243A}
+.dashboard-page .dash-heading>div>p:last-child{font-size:12px}
+.dash-quick-actions{display:flex;flex-wrap:wrap;gap:9px}
+.dashboard-page .dash-kpis{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.dashboard-page .dash-kpi{min-height:98px;padding:15px;border-radius:13px}
+.dashboard-page .dash-kpi p{font-size:12px}
+.dashboard-page .dash-kpi strong{font-size:clamp(15px,1.45vw,21px);margin-top:8px}
+.dashboard-page .dash-kpi small{font-size:10px;margin-top:6px}
+.dashboard-page .dash-kpi>span{width:34px;height:34px}
+.dashboard-page .dash-grid{gap:14px}
+.dashboard-page .dash-grid-main{grid-template-columns:minmax(0,1.35fr) minmax(300px,1fr)}
+.dashboard-page .dash-grid-lower{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.dashboard-page .dash-panel{padding:17px;border-radius:14px}
+.dashboard-page .dash-panel-head{margin-bottom:14px;align-items:center}
+.dashboard-page .dash-panel-head h2{font-size:14px;color:#1D2C42}
+.dashboard-page .dash-panel-head p{font-size:10px}
+.dash-range-pills{display:flex;gap:3px;padding:3px;border:1px solid rgba(255,255,255,.6);border-radius:999px;background:rgba(255,255,255,.32)}
+.dash-range-pills button{padding:5px 9px;border:0;border-radius:999px;background:transparent;color:#52637B;font-size:10px;font-weight:650;white-space:nowrap}
+.dash-range-pills button.active{background:#2563EB;color:#fff;box-shadow:0 3px 9px rgba(37,99,235,.18)}
+.dashboard-page .dash-chart-wrap{height:190px;padding:10px 3px 0}
+.dashboard-page .dash-chart-wrap svg{height:155px;overflow:visible}
+.dashboard-page .dash-chart-days{padding-top:6px;font-size:10px}
+.dash-chart-legend{display:flex;justify-content:center;gap:18px;margin-top:10px;color:#596B82;font-size:10px}
+.dash-chart-legend span{display:inline-flex;align-items:center;gap:6px}
+.dash-chart-legend i{width:8px;height:8px;border-radius:50%}
+.dash-chart-legend .sales-dot{background:#2563EB}.dash-chart-legend .cash-dot{background:#37B981}
+.dash-top-row{margin-top:15px}
+.dash-top-meta{display:flex;align-items:center;justify-content:space-between;gap:9px}
+.dash-top-meta strong{overflow:hidden;color:#24354D;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.dash-top-meta span{flex:none;color:#718198;font-size:9px}
+.dash-top-track{height:6px;margin-top:7px;overflow:hidden;border-radius:999px;background:rgba(173,193,221,.36)}
+.dash-top-track i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#75A3E9,#9DAECA)}
+.dash-credit-row,.dash-low-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid rgba(195,213,237,.58)}
+.dash-credit-row .activity-mark,.dash-low-row .activity-mark{width:34px;height:34px;border-radius:50%;background:rgba(65,126,213,.12)}
+.dash-credit-info{display:flex;flex:1;flex-direction:column;min-width:0}
+.dash-credit-info b{overflow:hidden;color:#26374E;font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.dash-credit-info small{margin-top:3px;color:#77879C;font-size:10px}
+.dash-collect{padding:5px 10px;font-size:10px}
+.dash-restock{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:8px;color:#617994}
+.dash-restock:hover{background:rgba(255,255,255,.45);color:#2563EB}
+.dashboard-page .dash-text-link{margin-top:0;font-size:10px}
+@media(max-width:1050px){.dashboard-page .dash-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-page .dash-grid-main,.dashboard-page .dash-grid-lower{grid-template-columns:1fr 1fr}}
+@media(max-width:767px){.dashboard-page .dash-heading{align-items:flex-start;flex-direction:column}.dashboard-page .dash-grid-main,.dashboard-page .dash-grid-lower{grid-template-columns:1fr}.dashboard-page .dash-panel{padding:14px}.dash-range-pills button{padding:5px 7px;font-size:9px}}
+@media(max-width:440px){.dashboard-page .dash-kpis{grid-template-columns:1fr 1fr}.dash-quick-actions{width:100%}.dash-quick-actions>*{flex:1}.dash-top-meta{align-items:flex-start;flex-direction:column;gap:3px}}
